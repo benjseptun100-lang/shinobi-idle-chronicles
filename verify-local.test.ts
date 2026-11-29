@@ -1,0 +1,927 @@
+/**
+ * Vérification locale (node:test) : exécutable sans dépendances via
+ * `node --experimental-strip-types --test scripts/`.
+ * Se limite aux modules purs (game.ts, rpg.ts) : aucune dépendance externe.
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  GACHA,
+  NINJAS,
+  addFragments,
+  addRyo,
+  baseIdleRates,
+  computeChakraRegen,
+  computeDamage,
+  computeIdleGains,
+  createDefaultState,
+  expForLevel,
+  gainExp,
+  migrateState,
+  multiPullCost,
+  pullGacha,
+  pullMultiGacha,
+  setTeam,
+} from "../src/lib/game.ts";
+import {
+  BUILDINGS,
+  NPC_QUESTS,
+  buildingObjective,
+  claimQuest,
+  computeBuildingEffects,
+  computeStats,
+  createQuestProgress,
+  findBuilding,
+  findQuest,
+  isQuestComplete,
+  questAvailability,
+  rankForLevel,
+  recordQuestEvent,
+  startQuest,
+} from "../src/lib/rpg.ts";
+import {
+  buyItem,
+  sellItem,
+  shopStock,
+  unequipSlot,
+} from "../src/lib/market.ts";
+import {
+  activateVip,
+  openVipChest,
+  vipChestAvailable,
+  vipChestContents,
+} from "../src/lib/payments.ts";
+import {
+  paradeReward,
+  reflexeReward,
+  sceauReward,
+  shurikenReward,
+  updateBestScore,
+} from "../src/lib/mini-games.ts";
+import {
+  billingDescription,
+  buildSession,
+  validateCheckoutRequest,
+  validateWebhook,
+  vipActionForEvent,
+} from "../src/lib/checkout-core.ts";
+import {
+  CONTRIBUTION_PER_QUEST,
+  SAMPLE_GUILDS,
+  addContribution,
+  guildBonus,
+  guildTotalContribution,
+  joinGuild,
+  leaderboard,
+  memberRank,
+} from "../src/lib/guilds.ts";
+import {
+  AFFINITY_ADVANTAGE,
+  AFFINITY_DISADVANTAGE,
+  MISSIONS,
+  RANK_INFO,
+  affinityMultiplier,
+  createCombat,
+  findMission,
+  missionRewards,
+  resolveTurn,
+} from "../src/lib/combat.ts";
+import {
+  AFFINITY_PER_MISSION,
+  AFFINITY_RANKS,
+  MAX_GRADE,
+  addAffinityPoints,
+  affinityBonus,
+  affinityRankFor,
+  canEvolve,
+  effectiveNinja,
+  evolutionCost,
+  evolveNinja,
+  gradeMultiplier,
+  nextAffinityRank,
+  teamSynergy,
+} from "../src/lib/ninja-progression.ts";
+import {
+  POWER_TIERS,
+  SAMPLE_LEADERBOARD,
+  computePowerScore,
+  mergeIntoLeaderboard,
+  powerTier,
+  toDomainEntries,
+  validateLeaderboardDto,
+} from "../src/lib/leaderboard.ts";
+import { EQUIPMENT, SLOTS, TITLES, unlockedTitles } from "../src/lib/rpg.ts";
+import {
+  balanceReport,
+  contentCompletion,
+  cumulativeExpForLevel,
+  expectedPullsForSSR,
+  pullsPerFragmentSR,
+} from "../src/lib/balance.ts";
+import {
+  guildSummary,
+  mergeContributions,
+  reconcileMembership,
+  serverContributionOf,
+  toDomainGuild,
+  validateServerGuild,
+} from "../src/lib/guilds-server.ts";
+import {
+  checkedPreset,
+  presetConfig,
+  validateGachaConfig,
+} from "../src/lib/balance-config.ts";
+
+const NEVER = () => 0;
+
+// --- game.ts ----------------------------------------------------------------
+
+test("progression : montée de niveau simple et en cascade", () => {
+  const s = createDefaultState(0);
+  const r1 = gainExp(s, expForLevel(1) + 5);
+  assert.equal(r1.levelsGained, 1);
+  assert.equal(r1.state.level, 2);
+  assert.equal(r1.state.exp, 5);
+  const r2 = gainExp(s, expForLevel(1) + expForLevel(2) + 3);
+  assert.equal(r2.state.level, 3);
+  assert.equal(r2.state.exp, 3);
+});
+
+test("ryo : jamais négatif", () => {
+  const s = addRyo(createDefaultState(0), -10_000);
+  assert.equal(s.ryo, 0);
+});
+
+test("gacha : pitié SSR garantie", () => {
+  const s = { ...createDefaultState(0), ryo: 1_000_000, pity: GACHA.PITY_LIMIT - 1 };
+  const r = pullGacha(s, NEVER);
+  assert.equal(r.outcome.kind, "ninja");
+  if (r.outcome.kind === "ninja") assert.equal(r.outcome.ninja.rarity, "SSR");
+  assert.equal(r.state.pity, 0);
+});
+
+test("gacha : refus sans ryō", () => {
+  const s = { ...createDefaultState(0), ryo: GACHA.COST - 1 };
+  assert.throws(() => pullGacha(s, NEVER));
+});
+
+test("gacha : fragments puis SR garanti", () => {
+  const s = { ...createDefaultState(0), ryo: 1_000_000, fragments: GACHA.FRAGMENTS_PER_PULL - GACHA.FRAGMENTS_PER_MISS };
+  const r = pullGacha(s, () => 0.999);
+  assert.equal(r.outcome.kind, "ninja");
+  if (r.outcome.kind === "ninja") assert.equal(r.outcome.ninja.rarity, "SR");
+  assert.ok(r.state.fragments < GACHA.FRAGMENTS_PER_PULL);
+});
+
+test("combat : jutsu si chakra suffisant, sinon attaque simple", () => {
+  const j = computeDamage({ atk: 100, hp: 1, chakra: 100, chakraMax: 100 }, { multiplier: 2, chakraCost: 40 }, NEVER);
+  assert.equal(j.damage, 180);
+  const p = computeDamage({ atk: 100, hp: 1, chakra: 10, chakraMax: 100 }, { multiplier: 2, chakraCost: 40 }, NEVER);
+  assert.equal(p.jutsuUsed, false);
+  assert.equal(p.damage, 90);
+});
+
+test("chakra : régénération 5 %/min", () => {
+  assert.equal(computeChakraRegen(200, 60_000), 10);
+});
+
+test("idle : plafond de 8 heures", () => {
+  const s = { ...createDefaultState(0), lastSeenAt: 0 };
+  const rates = baseIdleRates(s);
+  const g = computeIdleGains(s, rates, 100 * 3_600_000);
+  assert.equal(g.creditedMs, 8 * 3_600_000);
+  assert.equal(g.exp, Math.floor(rates.expPerHour * 8));
+});
+
+test("migration : v1 stones -> v2 fragments, équipe purgée", () => {
+  const s = migrateState({ version: 1, stones: 42, level: 3, ninjas: ["kaen"], team: ["kaen", "raiden"] }, 2000);
+  assert.equal(s.fragments, 42);
+  assert.deepEqual(s.team, ["kaen"]);
+  assert.equal(migrateState("invalide", 1000).level, 1);
+});
+
+// --- rpg.ts -----------------------------------------------------------------
+
+test("rangs : correspondance niveau/rang", () => {
+  assert.equal(rankForLevel(1).id, "aspirant");
+  assert.equal(rankForLevel(5).id, "genin");
+  assert.equal(rankForLevel(40).id, "kage");
+});
+
+test("stats : bonus d'équipement appliqués", () => {
+  const base = computeStats(createDefaultState(0), { arme: null, artefact: null });
+  const eq = computeStats(createDefaultState(0), { arme: "kunai", artefact: "collier-onde" });
+  assert.equal(eq.force, base.force + 6);
+  assert.equal(eq.chakra, base.chakra + 25);
+});
+
+test("village : 5 bâtiments, objectifs cohérents", () => {
+  assert.equal(BUILDINGS.length, 5);
+  const dojo = findBuilding("dojo");
+  const o1 = buildingObjective(dojo, 0, 0);
+  assert.equal(o1.targetLevel, 1);
+  assert.equal(o1.cost, 250);
+  assert.equal(o1.expObjective, 200);
+  const o2 = buildingObjective(dojo, 1, 150);
+  assert.equal(o2.cost, 700);
+  assert.equal(o2.expObjective, 600);
+  assert.equal(buildingObjective(dojo, dojo.levels.length - 1, 0).targetLevel, null);
+});
+
+test("village : effets agrégés des bâtiments", () => {
+  const fx = computeBuildingEffects({ dojo: 2, echoppe: 1, bibliotheque: 1 });
+  assert.ok(Math.abs(fx.idleExpMultiplier - 1.2) < 1e-9);
+  assert.ok(Math.abs(fx.idleRyoMultiplier - 1.08) < 1e-9);
+  assert.ok(Math.abs(fx.chakraRegenMultiplier - 1.15) < 1e-9);
+});
+
+test("quêtes : verrous par niveau et prérequis", () => {
+  const player = createDefaultState(0);
+  const quests = createQuestProgress();
+  assert.equal(questAvailability(findQuest("q1-premiers-pas"), player, quests).status, "available");
+  assert.deepEqual(questAvailability(findQuest("q3-tableau"), player, quests), { status: "locked", reason: "niveau" });
+  const mid = { ...player, level: 12 };
+  assert.deepEqual(questAvailability(findQuest("q6-lame-brume"), mid, quests), { status: "locked", reason: "prerequis" });
+});
+
+test("quêtes : cycle complet d'une quête", () => {
+  const q = findQuest("q1-premiers-pas");
+  let quests = createQuestProgress();
+  quests = startQuest(q, quests);
+  assert.equal(questAvailability(q, createDefaultState(0), quests).status, "active");
+  const s1 = recordQuestEvent(quests, "exp_cumule", 100);
+  assert.equal(isQuestComplete(q, s1.quests), false);
+  const s2 = recordQuestEvent(s1.quests, "exp_cumule", 60);
+  assert.deepEqual(s2.newlyComplete, [q.id]);
+  const reward = claimQuest(q, s2.quests, 1.2);
+  assert.equal(reward.exp, Math.floor(q.rewards.exp * 1.2));
+  assert.ok(reward.quests.completed.includes(q.id));
+  assert.throws(() => claimQuest(q, reward.quests));
+});
+
+test("quêtes : niveaux de déverrouillage croissants", () => {
+  const levels = NPC_QUESTS.map((q) => q.unlockLevel);
+  assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
+});
+
+// --- market.ts --------------------------------------------------------------
+
+test("échoppe : le stock exclut les articles VIP", () => {
+  const stock = shopStock();
+  assert.ok(!stock.some((e) => e.id === "miroir-anciens"));
+  assert.ok(stock.length >= 4);
+});
+
+test("échoppe : achat, équipement automatique, refus double", () => {
+  const rich = { ...createDefaultState(0), ryo: 10_000 };
+  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const r1 = buyItem(rich, empty, "kunai");
+  assert.equal(r1.player.ryo, 10_000 - 120);
+  assert.equal(r1.equipment.equipped.arme, "kunai");
+  assert.throws(() => buyItem(rich, r1.equipment, "kunai"));
+  const poor = { ...createDefaultState(0), ryo: 10 };
+  assert.throws(() => buyItem(poor, empty, "kunai"));
+});
+
+test("échoppe : vente à 50 %, article équipé interdit", () => {
+  const rich = { ...createDefaultState(0), ryo: 10_000 };
+  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const r1 = buyItem(rich, empty, "kunai");
+  assert.throws(() => sellItem(r1.player, r1.equipment, "kunai"));
+  const unequipped = unequipSlot(r1.equipment, "arme");
+  const sale = sellItem(r1.player, unequipped, "kunai");
+  assert.equal(sale.gained, 60);
+  assert.deepEqual(sale.equipment.owned, []);
+});
+
+// --- payments.ts : coffre VIP ------------------------------------------------
+
+test("VIP : coffre de 1 000 pièces, une fois par mois", () => {
+  assert.equal(vipChestContents().marketCoins, 1000);
+  const vip = activateVip({ active: false, since: null, lastChestAt: null });
+  assert.ok(vipChestAvailable(vip, new Date("2026-11-05T10:00:00Z")));
+  const opened = openVipChest(vip, new Date("2026-11-05T10:00:00Z"));
+  assert.ok(!vipChestAvailable(opened, new Date("2026-11-25T10:00:00Z")));
+  assert.ok(vipChestAvailable(opened, new Date("2026-12-01T00:00:00Z")));
+  assert.ok(!vipChestAvailable({ active: false, since: null, lastChestAt: null }));
+});
+
+// --- mini-games.ts ------------------------------------------------------------
+
+test("mini-jeux : récompenses de base", () => {
+  const player = createDefaultState(0);
+  const fast = reflexeReward(player, 120);
+  assert.ok(fast.success);
+  assert.ok(fast.ryo > reflexeReward(player, 380).ryo);
+  assert.equal(sceauReward(player, 2).exp, 0);
+  assert.ok(sceauReward(player, 4).success);
+  assert.ok(shurikenReward(player, 10, 0).exp > shurikenReward(player, 10, 3).exp);
+  assert.ok(paradeReward(player, 8, 2).success);
+  assert.equal(paradeReward(player, 2, 5).exp, 0);
+});
+
+test("mini-jeux : records (plus bas pour le Réflexe)", () => {
+  const r1 = updateBestScore({}, "reflexe", 300);
+  assert.ok(r1.isRecord);
+  const r2 = updateBestScore(r1.best, "reflexe", 250);
+  assert.ok(r2.isRecord);
+  assert.equal(r2.best.reflexe, 250);
+  const r3 = updateBestScore(r2.best, "reflexe", 320);
+  assert.ok(!r3.isRecord);
+  const s1 = updateBestScore({}, "shuriken", 10);
+  const s2 = updateBestScore(s1.best, "shuriken", 15);
+  assert.ok(s2.isRecord);
+  assert.equal(s2.best.shuriken, 15);
+});
+
+// --- checkout-core.ts : tunnel VIP --------------------------------------------
+
+test("tunnel VIP : validation des requêtes et sessions", () => {
+  const good = { plan: "vip-monthly", successUrl: "/?vip=success", cancelUrl: "/?vip=cancel" };
+  assert.ok(validateCheckoutRequest(good).ok);
+  assert.ok(!validateCheckoutRequest({ ...good, plan: "premium" }).ok);
+  assert.ok(!validateCheckoutRequest({ ...good, successUrl: "javascript:alert(1)" }).ok);
+  assert.ok(!validateCheckoutRequest(null).ok);
+  const v = validateCheckoutRequest(good);
+  if (v.ok) {
+    const s = buildSession(v.request, { demo: true, rng: () => 0 });
+    assert.equal(s.sessionId, "cs_" + "0".repeat(24));
+    assert.ok(s.url.includes("session="));
+  }
+  assert.ok(billingDescription().includes("6,99 €/mois"));
+});
+
+test("tunnel VIP : webhook et actions", () => {
+  assert.ok(validateWebhook({ sessionId: "cs_abc", event: "subscription.created" }).ok);
+  assert.ok(!validateWebhook({ sessionId: "cs_abc", event: "refund" }).ok);
+  assert.ok(!validateWebhook({ sessionId: "xyz", event: "subscription.created" }).ok);
+  assert.equal(vipActionForEvent("subscription.created"), "activate");
+  assert.equal(vipActionForEvent("subscription.renewed"), "activate");
+  assert.equal(vipActionForEvent("subscription.canceled"), "cancel");
+});
+
+// --- guildes et équilibrage ----------------------------------------------------
+
+test("guildes : adhésion, contributions, bonus, classement", () => {
+  const m = joinGuild(SAMPLE_GUILDS, "sept-eclairs", "Benji", 1000);
+  assert.deepEqual(m, { guildId: "sept-eclairs", contribution: 0, joinedAt: 1000 });
+  const m2 = addContribution(m, CONTRIBUTION_PER_QUEST);
+  assert.equal(m2.contribution, CONTRIBUTION_PER_QUEST);
+  assert.throws(() => joinGuild(SAMPLE_GUILDS, "inconnue", "Benji"));
+  assert.ok(Math.abs(guildBonus(SAMPLE_GUILDS[0]) - 0.03) < 1e-9);
+  const ranked = leaderboard(SAMPLE_GUILDS);
+  assert.equal(ranked[0].id, "feu-cendre");
+  assert.ok(guildTotalContribution(ranked[0]) >= guildTotalContribution(ranked[1]));
+  assert.equal(memberRank(SAMPLE_GUILDS[1], "Suzume"), 0);
+});
+
+test("équibrage : espérance SSR et rapport sans incohérence", () => {
+  const e = expectedPullsForSSR();
+  assert.ok(e > 20 && e <= 60);
+  assert.equal(pullsPerFragmentSR(), 10);
+  assert.equal(cumulativeExpForLevel(2), 60);
+  const report = balanceReport();
+  assert.deepEqual(report.warnings, []);
+  assert.equal(report.questCount, 10);
+  const fresh = createDefaultState(0);
+  assert.equal(contentCompletion(fresh), 0);
+  const collector = { ...fresh, ninjas: NINJAS.map((n) => n.id) };
+  assert.equal(contentCompletion(collector), 1);
+});
+
+// --- guilds-server.ts : réconciliation locale/serveur --------------------------
+
+test("guildes serveur : réconciliation et vues", () => {
+  const dto = {
+    id: "feu-cendre",
+    name: "Feu sous la Cendre",
+    tag: "FSC",
+    motto: "Silence, puis l'orage.",
+    members: [
+      { pseudo: "Kaen", level: 34, contribution: 4200 },
+      { pseudo: "Benji", level: 12, contribution: 500 },
+    ],
+  };
+  assert.ok(validateServerGuild(dto).ok);
+  assert.ok(!validateServerGuild(null).ok);
+  const guild = toDomainGuild(dto);
+  const local = { guildId: "feu-cendre", contribution: 800, joinedAt: 1 };
+  const r = reconcileMembership(local, guild, serverContributionOf(guild, "Benji"));
+  assert.equal(r.membership?.contribution, 800);
+  assert.equal(r.pendingContribution, 300);
+  const ahead = reconcileMembership(local, guild, 2000);
+  assert.equal(ahead.pendingContribution, 0);
+  const orphan = reconcileMembership(local, null, null);
+  assert.deepEqual(orphan.membership, local);
+  const summary = guildSummary(guild, "Benji");
+  assert.equal(summary.totalContribution, 4700);
+  assert.equal(summary.playerContribution, 500);
+  assert.equal(mergeContributions([100, 250, 50]), 250);
+});
+
+// --- balance-config.ts : préréglages de gacha -----------------------------------
+
+test("équilibrage : préréglages valides et détection d'incohérences", () => {
+  for (const name of ["standard", "genereux", "difficile"] as const) {
+    const config = presetConfig(name);
+    assert.deepEqual(validateGachaConfig(config), []);
+    assert.ok(checkedPreset(name).cost > 0);
+  }
+  assert.equal(presetConfig("standard").ssrRate, GACHA.SSR_RATE);
+  const broken = {
+    ssrRate: 0.9,
+    srRate: 0.5,
+    cost: 0,
+    pityLimit: 1,
+    fragmentsPerPull: 10,
+    fragmentsPerMiss: 20,
+  };
+  assert.ok(validateGachaConfig(broken).length >= 4);
+});
+
+
+// --- game.ts : catalogue étendu et invocation multiple -------------------------
+
+test("catalogue : 16 ninjas, ids uniques, équilibrage par rareté", () => {
+  assert.equal(NINJAS.length, 16);
+  assert.equal(new Set(NINJAS.map((n) => n.id)).size, 16);
+  const ssr = NINJAS.filter((n) => n.rarity === "SSR");
+  const sr = NINJAS.filter((n) => n.rarity === "SR");
+  assert.equal(ssr.length, 7);
+  assert.equal(sr.length, 9);
+  for (const n of ssr) {
+    assert.ok(n.atk >= 145 && n.atk <= 170, `ATQ SSR hors bornes : ${n.id}`);
+    assert.ok(n.hp >= 540 && n.hp <= 680, `PV SSR hors bornes : ${n.id}`);
+  }
+  for (const n of sr) {
+    assert.ok(n.atk >= 90 && n.atk <= 120, `ATQ SR hors bornes : ${n.id}`);
+    assert.ok(n.hp >= 460 && n.hp <= 720, `PV SR hors bornes : ${n.id}`);
+  }
+  for (const n of NINJAS) {
+    assert.ok(n.jutsu.multiplier >= 2 && n.jutsu.multiplier <= 2.9);
+    assert.ok(n.jutsu.chakraCost > 0 && n.jutsu.chakraCost <= n.chakraMax);
+  }
+});
+
+test("invocation x10 : remise appliquée, au moins un ninja garanti", () => {
+  assert.equal(multiPullCost(), 4500);
+  const state = { ...createDefaultState(0), ryo: 10_000 };
+  // rng constant à 0,99 : aucun tirage direct ne réussit ; les fragments
+  // atteignent 100 au dixième tirage et offrent un SR garanti.
+  const r = pullMultiGacha(state, 10, () => 0.99);
+  assert.equal(r.state.ryo, 10_000 - 4500);
+  assert.equal(r.outcomes.length, 10);
+  assert.ok(r.outcomes.some((o) => o.kind === "ninja"), "SR garanti attendu");
+  if (r.outcomes[9].kind === "ninja") {
+    assert.equal(r.outcomes[9].ninja.rarity, "SR");
+  }
+  assert.equal(r.state.fragments, 0);
+  assert.equal(r.state.pity, 10);
+  // Garantie bonus : un rng qui ne produit strictement rien déclenche le SR bonus.
+  const withSpentFragments = { ...state, fragments: 90 };
+  const r2 = pullMultiGacha(withSpentFragments, 10, () => 0.99);
+  // fragments 90 + 10 par tirage : le premier tirage offre déjà le SR par fragments.
+  assert.ok(r2.outcomes.some((o) => o.kind === "ninja"));
+  assert.throws(() => pullMultiGacha(createDefaultState(0), 10, () => 0.99));
+});
+
+test("fragments : ajout non négatif", () => {
+  const s = createDefaultState(0);
+  assert.equal(addFragments(s, 40).fragments, 40);
+  assert.equal(addFragments(addFragments(s, 40), 30).fragments, 70);
+  assert.equal(addFragments(s, -10).fragments, 0);
+});
+
+// --- combat.ts : affinités, missions, tours, récompenses -----------------------
+
+test("affinités élémentaires : feu > vent > terre > foudre > eau > feu", () => {
+  assert.equal(affinityMultiplier("feu", "vent"), AFFINITY_ADVANTAGE);
+  assert.equal(affinityMultiplier("vent", "feu"), AFFINITY_DISADVANTAGE);
+  assert.equal(affinityMultiplier("eau", "feu"), AFFINITY_ADVANTAGE);
+  assert.equal(affinityMultiplier("foudre", "eau"), AFFINITY_ADVANTAGE);
+  assert.equal(affinityMultiplier("terre", "foudre"), AFFINITY_ADVANTAGE);
+  assert.equal(affinityMultiplier("vent", "terre"), AFFINITY_ADVANTAGE);
+  assert.equal(affinityMultiplier("feu", "feu"), 1);
+  assert.equal(affinityMultiplier(null, "feu"), 1);
+  assert.equal(affinityMultiplier("feu", null), 1);
+});
+
+test("missions : 8 missions rang D à S, déverrouillage et gains croissants", () => {
+  assert.equal(MISSIONS.length, 8);
+  const levels = MISSIONS.map((m) => m.unlockLevel);
+  for (let i = 1; i < levels.length; i++) {
+    assert.ok(levels[i] > levels[i - 1], "niveaux de mission non croissants");
+  }
+  for (let i = 1; i < MISSIONS.length; i++) {
+    assert.ok(
+      MISSIONS[i].rewards.exp > MISSIONS[i - 1].rewards.exp,
+      "récompenses non croissantes"
+    );
+  }
+  assert.equal(RANK_INFO[MISSIONS[0].rank].label, "Rang D");
+  assert.equal(RANK_INFO[MISSIONS[7].rank].label, "Rang S");
+  assert.throws(() => findMission("inexistante"));
+});
+
+test("combat : jutsu consomme du chakra, repli en attaque simple", () => {
+  const mission = findMission("m1-patrouille");
+  const combat = createCombat({
+    mission,
+    playerLevel: 5,
+    stats: { force: 30, agilite: 25, chakra: 40, endurance: 28 },
+    lead: {
+      name: "Kaen",
+      element: "feu",
+      jutsu: { name: "Immolation du Phénix", multiplier: 2.6, chakraCost: 45 },
+    },
+  });
+  assert.equal(combat.status, "active");
+  assert.ok(combat.player.chakra >= 45);
+  const jutsuTurn = resolveTurn(combat, "jutsu", () => 0.5);
+  assert.ok(jutsuTurn.jutsuUsed);
+  assert.equal(jutsuTurn.state.player.chakra, combat.player.chakra - 45);
+  assert.ok(jutsuTurn.playerDamage > 0);
+  // Ennemi de terre contre un ninja de feu : affinité neutre (×1).
+  assert.equal(jutsuTurn.playerDamage, Math.floor(combat.player.atk * 2.6 * 1.0));
+  // Contre un ennemi de vent (mission m2), le feu prend l'avantage (×1,25).
+  const ventCombat = createCombat({
+    mission: findMission("m2-recoltes"),
+    playerLevel: 5,
+    stats: { force: 30, agilite: 25, chakra: 40, endurance: 28 },
+    lead: {
+      name: "Kaen",
+      element: "feu",
+      jutsu: { name: "Immolation du Phénix", multiplier: 2.6, chakraCost: 45 },
+    },
+  });
+  const ventTurn = resolveTurn(ventCombat, "jutsu", () => 0.5);
+  assert.equal(
+    ventTurn.playerDamage,
+    Math.floor(ventCombat.player.atk * 2.6 * AFFINITY_ADVANTAGE)
+  );
+  // Chakra épuisé : repli automatique en attaque simple.
+  const drained = {
+    ...jutsuTurn.state,
+    player: { ...jutsuTurn.state.player, chakra: 10 },
+  };
+  const fallback = resolveTurn(drained, "jutsu", () => 0.5);
+  assert.ok(!fallback.jutsuUsed);
+  assert.equal(fallback.state.player.chakra, 10);
+});
+
+test("combat : concentration régénère le chakra et réduit la riposte", () => {
+  const mission = findMission("m1-patrouille");
+  const combat = createCombat({
+    mission,
+    playerLevel: 2,
+    stats: { force: 20, agilite: 20, chakra: 20, endurance: 20 },
+    lead: null,
+  });
+  const drained = {
+    ...combat,
+    player: { ...combat.player, chakra: 0 },
+  };
+  const turn = resolveTurn(drained, "concentration", () => 0.5);
+  const gain = Math.floor(combat.player.chakraMax * 0.35);
+  assert.equal(turn.state.player.chakra, Math.min(combat.player.chakraMax, gain));
+  // Riposte réduite de moitié (garde) : dégâts ennemis = base/2.
+  const raw = Math.floor(turn.state.enemy.atk * 1.0);
+  assert.equal(turn.enemyDamage, Math.floor(raw / 2));
+  // La garde ne dure qu'un tour.
+  const next = resolveTurn(turn.state, "attaque", () => 0.5);
+  assert.ok(!next.state.guard);
+  assert.equal(next.state.turn, turn.state.turn + 1);
+});
+
+test("combat : victoire déterministe et défaite", () => {
+  const mission = findMission("m1-patrouille");
+  let combat = createCombat({
+    mission,
+    playerLevel: 40,
+    stats: { force: 400, agilite: 100, chakra: 300, endurance: 400 },
+    lead: {
+      name: "Kaguya",
+      element: "vent",
+      jutsu: { name: "Pleurs d'Étoiles Filantes", multiplier: 2.85, chakraCost: 52 },
+    },
+  });
+  let guard = 0;
+  while (combat.status === "active" && guard < 50) {
+    combat = resolveTurn(combat, "attaque", () => 1).state;
+    guard += 1;
+  }
+  assert.equal(combat.status, "victory");
+  assert.equal(combat.enemy.hp, 0);
+
+  const impossible = createCombat({
+    mission: findMission("m8-demon"),
+    playerLevel: 1,
+    stats: { force: 12, agilite: 10, chakra: 12, endurance: 9 },
+    lead: null,
+  });
+  let doomed = impossible;
+  let guard2 = 0;
+  while (doomed.status === "active" && guard2 < 200) {
+    doomed = resolveTurn(doomed, "attaque", () => 1).state;
+    guard2 += 1;
+  }
+  assert.equal(doomed.status, "defeat");
+  assert.equal(doomed.player.hp, 0);
+});
+
+test("récompenses de mission : première victoire doublée, multiplicateur appliqué", () => {
+  const mission = findMission("m2-recoltes");
+  const first = missionRewards(mission, [], 1);
+  assert.ok(first.firstClear);
+  assert.equal(first.exp, mission.rewards.exp * 2);
+  assert.equal(first.ryo, mission.rewards.ryo * 2);
+  assert.equal(first.fragments, mission.rewards.fragments * 2);
+  const again = missionRewards(mission, [mission.id], 1);
+  assert.ok(!again.firstClear);
+  assert.equal(again.exp, mission.rewards.exp);
+  const boosted = missionRewards(mission, [], 1.2);
+  assert.equal(boosted.exp, Math.floor(mission.rewards.exp * 2 * 1.2));
+});
+
+
+// --- ninja-progression.ts : grades, évolution, affinités ----------------------
+
+test("grades : multiplicateur par étoile et coût d'évolution croissant", () => {
+  assert.equal(gradeMultiplier(1), 1);
+  assert.equal(gradeMultiplier(3), 1.3);
+  assert.equal(gradeMultiplier(MAX_GRADE), 1.6);
+  assert.ok(!canEvolve(MAX_GRADE));
+  assert.ok(canEvolve(1));
+  const costs = [1, 2, 3, 4].map((g) => evolutionCost(g));
+  for (let i = 1; i < costs.length; i++) {
+    assert.ok(costs[i].fragments > costs[i - 1].fragments);
+    assert.ok(costs[i].ryo > costs[i - 1].ryo);
+  }
+  assert.throws(() => evolutionCost(MAX_GRADE));
+});
+
+test("évolution : consommation de fragments et ryō, bornes respectées", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"], ryo: 100_000, fragments: 10_000 };
+  for (let grade = 1; grade < MAX_GRADE; grade++) {
+    const cost = evolutionCost(grade);
+    const before = { fragments: state.fragments, ryo: state.ryo };
+    state = evolveNinja(state, "kaen");
+    assert.equal(state.fragments, before.fragments - cost.fragments);
+    assert.equal(state.ryo, before.ryo - cost.ryo);
+    assert.equal(state.ninjaGrades["kaen"], grade + 1);
+  }
+  assert.throws(() => evolveNinja(state, "kaen")); // grade maximum
+  assert.throws(() => evolveNinja({ ...state, fragments: 0, ryo: 0, ninjaGrades: { kaen: 1 } }, "kaen"));
+  assert.throws(() => evolveNinja(state, "inexistant"));
+});
+
+test("statistiques effectives : grade et affinité cumulés", () => {
+  const raiden = NINJAS.find((n) => n.id === "raiden");
+  if (!raiden) throw new Error("ninja de test manquant");
+  const base = effectiveNinja(raiden, 1, 0);
+  const evolved = effectiveNinja(raiden, 3, 0);
+  assert.equal(evolved.atk, Math.floor(raiden.atk * 1.3));
+  assert.ok(evolved.atk > base.atk && evolved.hp > base.hp);
+  // Affinité rang S : +10 % de dégâts au multiplicateur.
+  const bonded = effectiveNinja(raiden, 1, 3000);
+  assert.equal(bonded.damageMultiplier, gradeMultiplier(1) * 1.1);
+});
+
+test("affinités : rangs E à S, bonus par palier, gains plafonnés", () => {
+  assert.equal(AFFINITY_RANKS.length, 6);
+  assert.equal(affinityRankFor(0).id, "E");
+  assert.equal(affinityRankFor(100).id, "D");
+  assert.equal(affinityRankFor(700).id, "B");
+  assert.equal(affinityRankFor(2500).id, "S");
+  assert.equal(affinityBonus(0), 1);
+  assert.equal(affinityBonus(2500), 1.1);
+  assert.equal(nextAffinityRank(150)?.id, "C");
+  assert.equal(nextAffinityRank(3000), null);
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+  state = addAffinityPoints(state, "kaen", AFFINITY_PER_MISSION * 2);
+  assert.equal(state.ninjaAffinity["kaen"], AFFINITY_PER_MISSION * 2);
+  // Ninja non possédé : aucun effet.
+  const unchanged = addAffinityPoints(state, "raiden", 100);
+  assert.equal(unchanged.ninjaAffinity["raiden"], undefined);
+});
+
+test("groupe actif : composition filtrée et synergie par éléments", () => {
+  let state = { ...createDefaultState(0), ninjas: ["kaen", "raiden", "yuki", "mizu"] };
+  // Doublon, ninja non possédé et dépassement : tout est neutralisé.
+  state = setTeam(state, ["raiden", "raiden", "inexistant", "kaen", "yuki", "mizu"]);
+  assert.deepEqual(state.team, ["raiden", "kaen", "yuki"]);
+  // Synergie : 3 éléments distincts (foudre, feu, eau) = +12 % ATQ, +9 % PV.
+  const synergy = teamSynergy(state.team, NINJAS);
+  assert.equal(synergy.distinctElements, 3);
+  assert.equal(synergy.atkMultiplier, 1.12);
+  assert.equal(synergy.hpMultiplier, 1.09);
+  const mono = teamSynergy(["mizu"], NINJAS);
+  assert.equal(mono.atkMultiplier, 1.04);
+});
+
+// --- combat.ts : nouvelles options (soin, esquive, assaut de groupe) ----------
+
+test("combat : sutra de soin restaurant 30 % des PV, deux par combat", () => {
+  const mission = findMission("m1-patrouille");
+  const combat = createCombat({
+    mission,
+    playerLevel: 3,
+    stats: { force: 20, agilite: 20, chakra: 20, endurance: 20 },
+    lead: null,
+  });
+  const wounded = {
+    ...combat,
+    player: { ...combat.player, hp: Math.floor(combat.player.hpMax * 0.2) },
+  };
+  const turn = resolveTurn(wounded, "soin", () => 0.5);
+  const heal = Math.floor(combat.player.hpMax * 0.3);
+  // Le soin précède la riposte ennemie (variance 1,0, affinité neutre).
+  const enemyStrike = combat.enemy.atk;
+  assert.equal(
+    turn.state.player.hp,
+    Math.floor(combat.player.hpMax * 0.2) + heal - enemyStrike
+  );
+  assert.equal(turn.state.healUses, 1);
+  const turn2 = resolveTurn(turn.state, "soin", () => 0.5);
+  assert.equal(turn2.state.healUses, 0);
+  const turn3 = resolveTurn(turn2.state, "soin", () => 0.5);
+  assert.equal(turn3.state.healUses, 0);
+  assert.ok(turn3.state.log.some((l) => l.includes("sutra")));
+});
+
+test("combat : esquive réussie ou manquée (60 %, déterministe)", () => {
+  const mission = findMission("m1-patrouille");
+  const combat = createCombat({
+    mission,
+    playerLevel: 3,
+    stats: { force: 20, agilite: 20, chakra: 20, endurance: 20 },
+    lead: null,
+  });
+  // rng : variance du joueur = 0,9 + 0,1 x 0,5 ; esquive tirée ensuite.
+  const evaded = resolveTurn(combat, "esquive", () => 0.5);
+  assert.equal(evaded.enemyDamage, 0); // 0,5 < 0,6 : esquive réussie
+  assert.ok(evaded.state.log[0].includes("esquivé"));
+  // rng > 0,6 : l'esquive échoue, la riposte frappe.
+  const failed = resolveTurn(combat, "esquive", () => 0.95);
+  assert.ok(failed.enemyDamage > 0);
+  assert.ok(failed.state.log.some((l) => l.includes("esquive manquée")));
+});
+
+test("combat : assaut de groupe, unique et conditionné au groupe actif", () => {
+  const mission = findMission("m1-patrouille");
+  const duo = createCombat({
+    mission,
+    playerLevel: 5,
+    stats: { force: 30, agilite: 25, chakra: 40, endurance: 28 },
+    lead: { name: "Kaen", element: "feu", jutsu: { name: "Immolation du Phénix", multiplier: 2.6, chakraCost: 45 } },
+    teamSize: 2,
+  });
+  const strike = resolveTurn(duo, "assaut", () => 0.5);
+  assert.equal(strike.state.assaultUsed, true);
+  assert.ok(strike.playerDamage >= Math.floor(duo.player.atk * 0.6));
+  assert.ok(strike.state.log.some((l) => l.includes("Assaut de groupe")));
+  // Second assaut : refusé, repli en attaque simple.
+  const again = resolveTurn(strike.state, "assaut", () => 0.5);
+  assert.ok(again.state.log.some((l) => l.includes("déjà utilisé")));
+  // Groupe solo : assaut indisponible.
+  const solo = createCombat({
+    mission,
+    playerLevel: 5,
+    stats: { force: 30, agilite: 25, chakra: 40, endurance: 28 },
+    lead: null,
+    teamSize: 1,
+  });
+  const refused = resolveTurn(solo, "assaut", () => 0.5);
+  assert.ok(refused.state.log.some((l) => l.includes("Aucun partenaire")));
+});
+
+test("combat : synergie du groupe appliquée aux PV et à l'attaque", () => {
+  const mission = findMission("m1-patrouille");
+  const stats = { force: 30, agilite: 25, chakra: 40, endurance: 28 };
+  const solo = createCombat({ mission, playerLevel: 5, stats, lead: null, teamSize: 1 });
+  const trio = createCombat({
+    mission,
+    playerLevel: 5,
+    stats,
+    lead: null,
+    teamSize: 3,
+    synergy: { distinctElements: 3, atkMultiplier: 1.12, hpMultiplier: 1.09 },
+  });
+  assert.equal(trio.player.hpMax, Math.floor(solo.player.hpMax * 1.09));
+  assert.equal(trio.player.atk, Math.floor(solo.player.atk * 1.12));
+});
+
+// --- rpg.ts : inventaire 4 emplacements et titres ------------------------------
+
+test("équipement : quatre emplacements et nouveaux articles cohérents", () => {
+  assert.deepEqual(SLOTS, ["arme", "artefact", "tenue", "talisman"]);
+  const slotsUsed = new Set(EQUIPMENT.map((e) => e.slot));
+  assert.deepEqual([...slotsUsed].sort(), ["arme", "artefact", "talisman", "tenue"]);
+  for (const slot of SLOTS) {
+    assert.ok(EQUIPMENT.some((e) => e.slot === slot));
+  }
+  // Chaque emplacement propose au moins un article achetable.
+  for (const slot of SLOTS) {
+    assert.ok(EQUIPMENT.some((e) => e.slot === slot && e.price > 0));
+  }
+});
+
+test("échoppe : achat et équipement sur les quatre emplacements", () => {
+  let player = { ...createDefaultState(0), ryo: 10_000 };
+  let equipment = {
+    owned: [] as string[],
+    equipped: { arme: null, artefact: null, tenue: null, talisman: null },
+  };
+  const kimono = buyItem(player, equipment, "kimono-aube");
+  assert.ok(kimono.equipment.equipped.tenue === "kimono-aube"); // auto-équipement
+  player = kimono.player;
+  equipment = kimono.equipment;
+  const talisman = buyItem(player, equipment, "omamori-renard");
+  assert.equal(talisman.equipment.equipped.talisman, "omamori-renard");
+  // Les bonus de chaque emplacement s'additionnent dans les statistiques.
+  const withAll = computeStats(
+    { ...player, level: 5 },
+    { ...talisman.equipment.equipped, arme: "kunai", artefact: "collier-onde" }
+  );
+  const unequipped = computeStats({ ...player, level: 5 }, {
+    arme: null, artefact: null, tenue: null, talisman: null,
+  });
+  assert.ok(withAll.endurance > unequipped.endurance);
+  assert.ok(withAll.agilite > unequipped.agilite);
+});
+
+test("titres : déverrouillage par niveau et sélection cohérente", () => {
+  assert.equal(TITLES.length, 6);
+  const atLevel1 = unlockedTitles(1).map((t) => t.id);
+  assert.deepEqual(atLevel1, ["aspirant"]);
+  const atLevel40 = unlockedTitles(40).map((t) => t.id);
+  assert.equal(atLevel40.length, 6);
+  assert.ok(atLevel40.includes("foudre-kage"));
+});
+
+// --- leaderboard.ts : score de puissance et classement global -------------------
+
+test("score de puissance : décomposition et croissance", () => {
+  const fresh = createDefaultState(0);
+  const freshScore = computePowerScore(fresh, 0);
+  assert.equal(freshScore.levelScore, 100);
+  assert.equal(freshScore.collectionScore, 0);
+  assert.ok(freshScore.total > 0);
+  // Collection évoluée : le score suit les grades et les affinités.
+  const collector: typeof fresh = {
+    ...fresh,
+    level: 20,
+    ryo: 50_000,
+    ninjas: ["kaen", "raiden", "yuki"],
+    ninjaGrades: { kaen: 5, raiden: 3, yuki: 1 },
+    ninjaAffinity: { kaen: 2500, raiden: 700, yuki: 0 },
+  };
+  const collectorScore = computePowerScore(collector, 8);
+  assert.ok(collectorScore.collectionScore > 0);
+  assert.ok(collectorScore.total > freshScore.total);
+  // Les grades augmentent le score à collection égale.
+  const ungraded = computePowerScore({ ...collector, ninjaGrades: {} }, 8);
+  assert.ok(collectorScore.collectionScore > ungraded.collectionScore);
+});
+
+test("classement global : tri, rang du joueur et égalités déterministes", () => {
+  const self = { pseudo: "Benji", level: 15, power: 8_000, guildTag: "SKU" };
+  const view = mergeIntoLeaderboard(SAMPLE_LEADERBOARD, self);
+  assert.ok(view.entries.length === SAMPLE_LEADERBOARD.length + 1);
+  // Ordre strictement décroissant.
+  for (let i = 1; i < view.entries.length; i++) {
+    assert.ok(view.entries[i - 1].power >= view.entries[i].power);
+  }
+  assert.equal(view.entries[view.selfRank - 1].isSelf, true);
+  // Égalité de puissance : le niveau le plus haut passe devant.
+  const tied = mergeIntoLeaderboard(
+    [{ pseudo: "Rival", level: 10, power: 8_000, guildTag: null }],
+    self
+  );
+  assert.equal(tied.entries[0].pseudo, "Benji"); // niveau 15 > 10
+  assert.equal(tied.selfRank, 1);
+});
+
+test("classement : ligues, DTO serveur validé et rejeté", () => {
+  assert.equal(powerTier(0).label, "Ligue Bronze");
+  assert.equal(powerTier(6_000).label, "Ligue Argent");
+  assert.equal(powerTier(12_000).label, "Ligue Or");
+  assert.equal(powerTier(25_000).label, "Ligue Légende");
+  assert.equal(POWER_TIERS.length, 5);
+  const dto = {
+    updatedAt: Date.now(),
+    entries: SAMPLE_LEADERBOARD.map((e) => ({
+      pseudo: e.pseudo,
+      level: e.level,
+      power: e.power,
+      guildTag: e.guildTag,
+    })),
+  };
+  assert.ok(validateLeaderboardDto(dto).ok);
+  assert.ok(!validateLeaderboardDto(null).ok);
+  assert.ok(!validateLeaderboardDto({ ...dto, entries: "pas une liste" }).ok);
+  assert.equal(toDomainEntries(dto).length, SAMPLE_LEADERBOARD.length);
+});

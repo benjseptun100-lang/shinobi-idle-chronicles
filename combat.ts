@@ -1,0 +1,442 @@
+/**
+ * Shinobi - Idle Chronicles :: combats de missions.
+ *
+ * Module pur : affinités élémentaires, catalogue de missions rang D à S,
+ * combats tour par tour (attaque, jutsu, concentration) et récompenses
+ * avec bonus de première victoire. Aucune dépendance externe ; injectez
+ * `rng` pour des combats déterministes et testables.
+ */
+
+import type { Element } from "./game.ts";
+import type { Stats } from "./rpg.ts";
+import type { TeamSynergy } from "./ninja-progression.ts";
+
+// ---------------------------------------------------------------------------
+// Affinités élémentaires : feu > vent > terre > foudre > eau > feu
+// ---------------------------------------------------------------------------
+
+const BEATS: Record<Element, Element> = {
+  feu: "vent",
+  vent: "terre",
+  terre: "foudre",
+  foudre: "eau",
+  eau: "feu",
+};
+
+export const AFFINITY_ADVANTAGE = 1.25;
+export const AFFINITY_DISADVANTAGE = 0.8;
+
+export function affinityMultiplier(
+  attacker: Element | null,
+  defender: Element | null
+): number {
+  if (!attacker || !defender) return 1;
+  if (BEATS[attacker] === defender) return AFFINITY_ADVANTAGE;
+  if (BEATS[defender] === attacker) return AFFINITY_DISADVANTAGE;
+  return 1;
+}
+
+export function affinityLabel(
+  attacker: Element | null,
+  defender: Element | null
+): "avantage" | "faiblesse" | "neutre" {
+  const m = affinityMultiplier(attacker, defender);
+  if (m > 1) return "avantage";
+  if (m < 1) return "faiblesse";
+  return "neutre";
+}
+
+export const ELEMENT_INFO: Record<Element, { kanji: string; color: string }> = {
+  feu: { kanji: "炎", color: "#ef4444" },
+  eau: { kanji: "水", color: "#38bdf8" },
+  terre: { kanji: "土", color: "#d97706" },
+  foudre: { kanji: "雷", color: "#facc15" },
+  vent: { kanji: "風", color: "#2dd4bf" },
+};
+
+// ---------------------------------------------------------------------------
+// Catalogue de missions
+// ---------------------------------------------------------------------------
+
+export type MissionRank = "D" | "C" | "B" | "A" | "S";
+
+export const RANK_INFO: Record<MissionRank, { color: string; label: string }> = {
+  D: { color: "#9ca3af", label: "Rang D" },
+  C: { color: "#60a5fa", label: "Rang C" },
+  B: { color: "#34d399", label: "Rang B" },
+  A: { color: "#a78bfa", label: "Rang A" },
+  S: { color: "#fbbf24", label: "Rang S" },
+};
+
+export interface Mission {
+  id: string;
+  name: string;
+  description: string;
+  rank: MissionRank;
+  /** Niveau du joueur requis. */
+  unlockLevel: number;
+  enemy: {
+    name: string;
+    element: Element;
+    glyph: string;
+    /** Attaque de base, avant mise à l'échelle du niveau du joueur. */
+    atk: number;
+    /** Points de vie de base, avant mise à l'échelle. */
+    hp: number;
+  };
+  /** Récompenses de base ; la première victoire les double. */
+  rewards: { exp: number; ryo: number; fragments: number };
+}
+
+export const MISSIONS: Mission[] = [
+  {
+    id: "m1-patrouille",
+    name: "Patrouille aux portes",
+    description: "Des rônins rôdent autour du village la nuit.",
+    rank: "D",
+    unlockLevel: 1,
+    enemy: { name: "Bandit des Chemins", element: "terre", glyph: "敵", atk: 14, hp: 120 },
+    rewards: { exp: 40, ryo: 60, fragments: 4 },
+  },
+  {
+    id: "m2-recoltes",
+    name: "Le voleur de récoltes",
+    description: "Quelqu'un pille les greniers du village à la tombée de la nuit.",
+    rank: "D",
+    unlockLevel: 3,
+    enemy: { name: "Rônin Affamé", element: "vent", glyph: "餓", atk: 20, hp: 200 },
+    rewards: { exp: 90, ryo: 110, fragments: 6 },
+  },
+  {
+    id: "m3-escorte",
+    name: "Escorte de marchand",
+    description: "Le convoi de Denbeï doit franchir la passe sans encombre.",
+    rank: "C",
+    unlockLevel: 6,
+    enemy: { name: "Brigand au Kabuto", element: "foudre", glyph: "賊", atk: 30, hp: 380 },
+    rewards: { exp: 180, ryo: 200, fragments: 8 },
+  },
+  {
+    id: "m4-pont",
+    name: "Le pont maudit",
+    description: "Une créature bloque le seul pont vers la ville marchande.",
+    rank: "C",
+    unlockLevel: 9,
+    enemy: { name: "Chimère des Marais", element: "eau", glyph: "妖", atk: 40, hp: 560 },
+    rewards: { exp: 280, ryo: 320, fragments: 10 },
+  },
+  {
+    id: "m5-ombre",
+    name: "Nuit du Clan Ombre",
+    description: "Un shinobi renégat sème le chaos dans les rues basses.",
+    rank: "B",
+    unlockLevel: 13,
+    enemy: { name: "Shinobi Renégat", element: "foudre", glyph: "忍", atk: 55, hp: 900 },
+    rewards: { exp: 450, ryo: 480, fragments: 14 },
+  },
+  {
+    id: "m6-repaire",
+    name: "Le repaire des brigands",
+    description: "Le camp retranché des Hommes-Masques attend un assaut direct.",
+    rank: "B",
+    unlockLevel: 17,
+    enemy: { name: "Ôni à Deux Lames", element: "feu", glyph: "鬼", atk: 72, hp: 1350 },
+    rewards: { exp: 650, ryo: 700, fragments: 18 },
+  },
+  {
+    id: "m7-garde",
+    name: "La garde du Seigneur",
+    description: "Un samouraï corrompu terrorise les paysans du fief voisin.",
+    rank: "A",
+    unlockLevel: 22,
+    enemy: { name: "Samouraï Corrompu", element: "terre", glyph: "侍", atk: 95, hp: 2100 },
+    rewards: { exp: 1000, ryo: 1100, fragments: 24 },
+  },
+  {
+    id: "m8-demon",
+    name: "Le démon du Mont Kuroi",
+    description: "Le sceau faiblit : Sōma s'éveille, et le village regarde vers vous.",
+    rank: "S",
+    unlockLevel: 30,
+    enemy: { name: "Sōma, le Démon Scellé", element: "feu", glyph: "魔", atk: 130, hp: 3600 },
+    rewards: { exp: 2000, ryo: 2400, fragments: 40 },
+  },
+];
+
+export function findMission(id: string): Mission {
+  const m = MISSIONS.find((x) => x.id === id);
+  if (!m) throw new Error(`Mission inconnue : ${id}`);
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// État de combat
+// ---------------------------------------------------------------------------
+
+export interface Fighter {
+  name: string;
+  hp: number;
+  hpMax: number;
+  atk: number;
+  element: Element | null;
+  chakra: number;
+  chakraMax: number;
+  /** Jutsu signature (joueur uniquement, si un ninja mène l'équipe). */
+  jutsu: { name: string; multiplier: number; chakraCost: number } | null;
+}
+
+export type CombatAction =
+  | "attaque"
+  | "jutsu"
+  | "concentration"
+  | "soin"
+  | "esquive"
+  | "assaut";
+
+export interface CombatState {
+  missionId: string;
+  player: Fighter;
+  enemy: Fighter;
+  turn: number;
+  status: "active" | "victory" | "defeat";
+  /** Garde active : le prochain coup ennemi est réduit de moitié. */
+  guard: boolean;
+  /** Sutras de soin restants (2 par combat). */
+  healUses: number;
+  /** Esquive active : 60 % de chance d'éviter le prochain coup ennemi. */
+  dodgeActive: boolean;
+  /** Assaut de groupe déjà utilisé. */
+  assaultUsed: boolean;
+  /** Taille du groupe actif (1 à 3). */
+  teamSize: number;
+  /** Journal des actions, du plus récent au plus ancien. */
+  log: string[];
+}
+
+export interface CreateCombatOptions {
+  mission: Mission;
+  playerLevel: number;
+  stats: Stats;
+  /** Ninja de tête : élément et jutsu utilisés au combat. */
+  lead: { name: string; element: Element; jutsu: { name: string; multiplier: number; chakraCost: number } } | null;
+  /** Taille du groupe actif (le meneur compte pour un). */
+  teamSize?: number;
+  /** Synergie du groupe actif (issue de `teamSynergy`). */
+  synergy?: TeamSynergy;
+}
+
+/**
+ * Prépare un combat : statistiques du joueur (issues de `computeStats`)
+ * converties en points de combat, ennemi mis à l'échelle du niveau.
+ */
+export function createCombat(opts: CreateCombatOptions): CombatState {
+  const { mission, playerLevel, stats, lead } = opts;
+  const teamSize = Math.max(1, Math.min(3, opts.teamSize ?? 1));
+  const synergy = opts.synergy ?? { distinctElements: 1, atkMultiplier: 1, hpMultiplier: 1 };
+  const player: Fighter = {
+    name: "Vous",
+    hpMax: Math.floor((60 + stats.endurance * 6 + playerLevel * 10) * synergy.hpMultiplier),
+    hp: 0,
+    atk: Math.floor(stats.force * 1.8 * synergy.atkMultiplier),
+    element: lead?.element ?? null,
+    chakraMax: 40 + stats.chakra * 2,
+    chakra: 0,
+    jutsu: lead?.jutsu ?? null,
+  };
+  player.hp = player.hpMax;
+  player.chakra = player.chakraMax;
+
+  const scaleHp = 1 + playerLevel * 0.05;
+  const scaleAtk = 1 + playerLevel * 0.04;
+  const enemy: Fighter = {
+    name: mission.enemy.name,
+    hpMax: Math.floor(mission.enemy.hp * scaleHp),
+    hp: 0,
+    atk: Math.floor(mission.enemy.atk * scaleAtk),
+    element: mission.enemy.element,
+    chakraMax: 0,
+    chakra: 0,
+    jutsu: null,
+  };
+  enemy.hp = enemy.hpMax;
+
+  return {
+    missionId: mission.id,
+    player,
+    enemy,
+    turn: 1,
+    status: "active",
+    guard: false,
+    healUses: 2,
+    dodgeActive: false,
+    assaultUsed: false,
+    teamSize,
+    log: [
+      `Mission « ${mission.name} » (${RANK_INFO[mission.rank].label}) : ${mission.enemy.name} apparaît.`,
+    ],
+  };
+}
+
+/** Variance uniforme de ±10 %. */
+function variance(rng: () => number): number {
+  return 0.9 + rng() * 0.2;
+}
+
+export interface TurnResult {
+  state: CombatState;
+  /** Dégâts infligés par le joueur, par le jutsu éventuel. */
+  playerDamage: number;
+  enemyDamage: number;
+  jutsuUsed: boolean;
+}
+
+/**
+ * Résout un tour complet : action du joueur puis riposte de l'ennemi
+ * (s'il survit). Déterministe si `rng` est fourni.
+ */
+export function resolveTurn(
+  combat: CombatState,
+  action: CombatAction,
+  rng: () => number = Math.random
+): TurnResult {
+  if (combat.status !== "active") {
+    return { state: combat, playerDamage: 0, enemyDamage: 0, jutsuUsed: false };
+  }
+  let s: CombatState = { ...combat, player: { ...combat.player }, enemy: { ...combat.enemy }, log: [...combat.log] };
+  let playerDamage = 0;
+  let jutsuUsed = false;
+
+  // --- Action du joueur ---
+  if (action === "concentration") {
+    const gain = Math.floor(s.player.chakraMax * 0.35);
+    s.player.chakra = Math.min(s.player.chakraMax, s.player.chakra + gain);
+    s.guard = true;
+    s.log.unshift(`Vous vous concentrez : +${gain} chakra, garde levée.`);
+  } else if (action === "soin") {
+    if (s.healUses <= 0) {
+      s.log.unshift("Plus aucun sutra de soin : le tour est perdu.");
+    } else {
+      s.healUses -= 1;
+      const heal = Math.floor(s.player.hpMax * 0.3);
+      s.player.hp = Math.min(s.player.hpMax, s.player.hp + heal);
+      s.log.unshift(`Sutra de soin : +${heal} PV (${s.healUses} restant(s)).`);
+    }
+  } else if (action === "esquive") {
+    s.dodgeActive = true;
+    s.log.unshift("Posture d'esquive : la prochaine frappe a 60 % de chances d'échouer.");
+  } else if (action === "assaut") {
+    if (s.assaultUsed || s.teamSize < 2) {
+      s.log.unshift(
+        s.teamSize < 2
+          ? "Aucun partenaire dans le groupe : attaque simple à la place."
+          : "Assaut de groupe déjà utilisé : attaque simple à la place."
+      );
+      playerDamage = Math.floor(s.player.atk * variance(rng) * affinityMultiplier(s.player.element, s.enemy.element));
+      s.enemy.hp = Math.max(0, s.enemy.hp - playerDamage);
+      s.log.unshift(`Vous frappez : ${playerDamage} dégâts.`);
+      if (s.enemy.hp === 0) {
+        s = { ...s, status: "victory" };
+        s.log.unshift(`${s.enemy.name} est vaincu ! Mission accomplie.`);
+        return { state: s, playerDamage, enemyDamage: 0, jutsuUsed };
+      }
+    } else {
+      s.assaultUsed = true;
+      const companions = s.teamSize - 1;
+      const affinity = affinityMultiplier(s.player.element, s.enemy.element);
+      playerDamage = Math.floor(s.player.atk * 0.6 * companions * variance(rng) * affinity);
+      s.enemy.hp = Math.max(0, s.enemy.hp - playerDamage);
+      s.log.unshift(
+        `Assaut de groupe (${companions} partenaire(s)) : ${playerDamage} dégâts !`
+      );
+      if (s.enemy.hp === 0) {
+        s = { ...s, status: "victory" };
+        s.log.unshift(`${s.enemy.name} est vaincu ! Mission accomplie.`);
+        return { state: s, playerDamage, enemyDamage: 0, jutsuUsed };
+      }
+    }
+  } else {
+    const useJutsu =
+      action === "jutsu" && s.player.jutsu !== null && s.player.chakra >= s.player.jutsu.chakraCost;
+    jutsuUsed = useJutsu;
+    const affinity = affinityMultiplier(s.player.element, s.enemy.element);
+    if (useJutsu && s.player.jutsu) {
+      playerDamage = Math.floor(s.player.atk * s.player.jutsu.multiplier * variance(rng) * affinity);
+      s.player.chakra -= s.player.jutsu.chakraCost;
+      s.log.unshift(`${s.player.jutsu.name} ! ${playerDamage} dégâts.`);
+    } else {
+      if (action === "jutsu") {
+        s.log.unshift("Chakra insuffisant : attaque simple à la place.");
+      }
+      playerDamage = Math.floor(s.player.atk * variance(rng) * affinity);
+      s.log.unshift(`Vous frappez : ${playerDamage} dégâts.`);
+    }
+    s.enemy.hp = Math.max(0, s.enemy.hp - playerDamage);
+    s.guard = false;
+    if (s.enemy.hp === 0) {
+      s = { ...s, status: "victory" };
+      s.log.unshift(`${s.enemy.name} est vaincu ! Mission accomplie.`);
+      return { state: s, playerDamage, enemyDamage: 0, jutsuUsed };
+    }
+  }
+
+  // --- Riposte de l'ennemi ---
+  const enemyAffinity = affinityMultiplier(s.enemy.element, s.player.element);
+  let enemyDamage = Math.floor(s.enemy.atk * variance(rng) * enemyAffinity);
+  if (s.guard) {
+    enemyDamage = Math.floor(enemyDamage / 2);
+  }
+  if (s.dodgeActive) {
+    if (rng() < 0.6) {
+      enemyDamage = 0;
+      s.log.unshift(`${s.enemy.name} riposte : esquivé !`);
+    } else {
+      s.log.unshift(`${s.enemy.name} riposte : ${enemyDamage} dégâts (esquive manquée).`);
+    }
+  } else {
+    s.log.unshift(
+      s.guard
+        ? `${s.enemy.name} riposte : ${enemyDamage} dégâts (garde).`
+        : `${s.enemy.name} riposte : ${enemyDamage} dégâts.`
+    );
+  }
+  s.player.hp = Math.max(0, s.player.hp - enemyDamage);
+  s.guard = false;
+  s.dodgeActive = false;
+  s.turn += 1;
+  if (s.player.hp === 0) {
+    s = { ...s, status: "defeat" };
+    s.log.unshift("Vous vous écroulez… La mission échoue.");
+  }
+  return { state: s, playerDamage, enemyDamage, jutsuUsed };
+}
+
+// ---------------------------------------------------------------------------
+// Récompenses
+// ---------------------------------------------------------------------------
+
+export interface MissionRewards {
+  exp: number;
+  ryo: number;
+  fragments: number;
+  firstClear: boolean;
+}
+
+/**
+ * Récompenses d'une mission remportée : la première victoire double les
+ * gains ; les suivantes appliquent le multiplicateur de bâtiment
+ * (Tour des Missions).
+ */
+export function missionRewards(
+  mission: Mission,
+  cleared: string[],
+  rewardMultiplier = 1
+): MissionRewards {
+  const firstClear = !cleared.includes(mission.id);
+  const factor = firstClear ? 2 : 1;
+  return {
+    exp: Math.floor(mission.rewards.exp * factor * rewardMultiplier),
+    ryo: Math.floor(mission.rewards.ryo * factor * rewardMultiplier),
+    fragments: mission.rewards.fragments * factor,
+    firstClear,
+  };
+}

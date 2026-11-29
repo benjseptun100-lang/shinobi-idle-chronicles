@@ -1,0 +1,363 @@
+/**
+ * Shinobi - Idle Chronicles :: système de sauvegarde.
+ *
+ * Validation avec zod, persistance localStorage et synchronisation cloud.
+ * La sérialisation est versionnée : `migrateState` (game.ts) normalise
+ * les anciens formats avant validation.
+ */
+
+import { z } from "zod";
+import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
+import {
+  createQuestProgress,
+  type QuestProgressState,
+} from "./rpg.ts";
+import type { BestScores } from "./mini-games.ts";
+import type { GuildMembership } from "./guilds.ts";
+
+export const SAVE_KEY = "shinobi-idle-chronicles/save";
+
+// ---------------------------------------------------------------------------
+// Schémas zod
+// ---------------------------------------------------------------------------
+
+export const playerStateSchema = z.object({
+  version: z.number().int().min(SAVE_VERSION),
+  pseudo: z.string().min(1).max(24),
+  level: z.number().int().min(1),
+  exp: z.number().int().min(0),
+  ryo: z.number().int().min(0),
+  fragments: z.number().int().min(0),
+  pity: z.number().int().min(0),
+  ninjas: z.array(z.string()),
+  team: z.array(z.string()).max(3),
+  ninjaGrades: z.record(z.string(), z.number().int().min(1).max(5)),
+  ninjaAffinity: z.record(z.string(), z.number().int().min(0)),
+  lastSeenAt: z.number().int().min(0),
+});
+
+export const questProgressSchema = z.object({
+  completed: z.array(z.string()),
+  active: z.record(z.string(), z.number().int().min(0)),
+  counters: z.object({
+    exp_cumule: z.number(),
+    victoires: z.number(),
+    invocations: z.number(),
+    mini_jeux: z.number(),
+  }),
+});
+
+export const equipmentStateSchema = z.object({
+  owned: z.array(z.string()),
+  equipped: z.object({
+    arme: z.string().nullable(),
+    artefact: z.string().nullable(),
+    tenue: z.string().nullable(),
+    talisman: z.string().nullable(),
+  }),
+});
+
+export const profileSchema = z.object({
+  /** Avatar emoji choisi. */
+  avatar: z.string().min(1).max(8),
+  /** Couleur d'accent du profil (hexadécimal). */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  /** Titre affiché, ou null pour le titre par défaut. */
+  titleId: z.string().nullable(),
+});
+
+export const vipStateSchema = z.object({
+  active: z.boolean(),
+  since: z.number().min(0).nullable(),
+  /** Date de la dernière ouverture du coffre mensuel (ISO), ou null. */
+  lastChestAt: z.string().nullable(),
+});
+
+export const missionsStateSchema = z.object({
+  /** Missions remportées au moins une fois (bonus de première victoire). */
+  cleared: z.array(z.string()),
+});
+
+export const saveSchema = z.object({
+  player: playerStateSchema,
+  quests: questProgressSchema,
+  buildings: z.record(z.string(), z.number().int().min(0)),
+  buildingExp: z.record(z.string(), z.number().int().min(0)),
+  equipment: equipmentStateSchema,
+  vip: vipStateSchema,
+  miniGames: z.record(z.string(), z.number()),
+  profile: profileSchema,
+  guild: z
+    .object({
+      guildId: z.string(),
+      contribution: z.number().int().min(0),
+      joinedAt: z.number().int().min(0),
+    })
+    .nullable(),
+  missions: missionsStateSchema,
+});
+
+export type SaveData = z.infer<typeof saveSchema>;
+
+export interface BuildingState {
+  levels: Record<string, number>;
+  expInvested: Record<string, number>;
+}
+
+export interface VipState {
+  active: boolean;
+  since: number | null;
+  lastChestAt: string | null;
+}
+
+export interface PlayerProfile {
+  avatar: string;
+  color: string;
+  titleId: string | null;
+}
+
+export interface FullSave {
+  player: PlayerState;
+  quests: QuestProgressState;
+  buildings: BuildingState;
+  equipment: {
+    owned: string[];
+    equipped: { arme: string | null; artefact: string | null; tenue: string | null; talisman: string | null };
+  };
+  vip: VipState;
+  /** Personnalisation du profil. */
+  profile: PlayerProfile;
+  /** Records des mini-jeux. */
+  miniGames: BestScores;
+  /** Adhésion à une guilde, ou null. */
+  guild: GuildMembership | null;
+  /** Missions remportées au moins une fois. */
+  missions: { cleared: string[] };
+}
+
+// ---------------------------------------------------------------------------
+// État par défaut
+// ---------------------------------------------------------------------------
+
+export function createDefaultSave(now = Date.now()): FullSave {
+  return {
+    player: migrateState(null, now),
+    quests: createQuestProgress(),
+    buildings: { levels: {}, expInvested: {} },
+    equipment: { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null } },
+    vip: { active: false, since: null, lastChestAt: null },
+    miniGames: {},
+    profile: { avatar: "\u{1F977}", color: "#fbbf24", titleId: null },
+    guild: null,
+    missions: { cleared: [] },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Sérialisation, persistance, synchronisation
+// ---------------------------------------------------------------------------
+
+export function serialize(save: FullSave): string {
+  return JSON.stringify({
+    player: save.player,
+    quests: save.quests,
+    buildings: { levels: save.buildings.levels, expInvested: save.buildings.expInvested },
+    equipment: save.equipment,
+    vip: save.vip,
+    miniGames: save.miniGames,
+    profile: save.profile,
+    guild: save.guild,
+    missions: save.missions,
+  });
+}
+
+/** Parse et valide une sauvegarde sérialisée ; normalise les anciens formats. */
+export function deserialize(raw: string | null, now = Date.now()): FullSave {
+  const def = createDefaultSave(now);
+  if (!raw) return def;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return def;
+  }
+  if (typeof parsed !== "object" || parsed === null) return def;
+  const candidate = parsed as Record<string, unknown>;
+
+  const player = migrateState(candidate.player ?? candidate, now);
+
+  const questsRaw = (candidate.quests ?? {}) as Record<string, unknown>;
+  const quests = createQuestProgress();
+  if (Array.isArray(questsRaw.completed)) {
+    quests.completed = questsRaw.completed.filter((x): x is string => typeof x === "string");
+  }
+  if (typeof questsRaw.active === "object" && questsRaw.active !== null) {
+    for (const [k, v] of Object.entries(questsRaw.active as Record<string, unknown>)) {
+      if (typeof v === "number") quests.active[k] = Math.max(0, Math.floor(v));
+    }
+  }
+  if (typeof questsRaw.counters === "object" && questsRaw.counters !== null) {
+    for (const [k, v] of Object.entries(questsRaw.counters as Record<string, unknown>)) {
+      if (typeof v === "number" && k in quests.counters) {
+        quests.counters[k as keyof QuestProgressState["counters"]] = v;
+      }
+    }
+  }
+
+  const buildingsRaw = (candidate.buildings ?? {}) as Record<string, unknown>;
+  const levels: Record<string, number> = {};
+  const expInvested: Record<string, number> = {};
+  if (typeof buildingsRaw.levels === "object" && buildingsRaw.levels !== null) {
+    for (const [k, v] of Object.entries(buildingsRaw.levels as Record<string, unknown>)) {
+      if (typeof v === "number") levels[k] = Math.max(0, Math.floor(v));
+    }
+  }
+  if (typeof buildingsRaw.expInvested === "object" && buildingsRaw.expInvested !== null) {
+    for (const [k, v] of Object.entries(buildingsRaw.expInvested as Record<string, unknown>)) {
+      if (typeof v === "number") expInvested[k] = Math.max(0, Math.floor(v));
+    }
+  }
+
+  const equipRaw = (candidate.equipment ?? {}) as Record<string, unknown>;
+  const equippedRaw = (equipRaw.equipped ?? {}) as Record<string, unknown>;
+  const slotOf = (v: unknown): string | null =>
+    typeof v === "string" ? v : null;
+  const equipment = {
+    owned: Array.isArray(equipRaw.owned)
+      ? equipRaw.owned.filter((x): x is string => typeof x === "string")
+      : [],
+    equipped: {
+      arme: slotOf(equippedRaw.arme),
+      artefact: slotOf(equippedRaw.artefact),
+      tenue: slotOf(equippedRaw.tenue),
+      talisman: slotOf(equippedRaw.talisman),
+    },
+  };
+
+  const vipRaw = (candidate.vip ?? {}) as Record<string, unknown>;
+  const vip = {
+    active: vipRaw.active === true,
+    since: typeof vipRaw.since === "number" ? vipRaw.since : null,
+    lastChestAt: typeof vipRaw.lastChestAt === "string" ? vipRaw.lastChestAt : null,
+  };
+
+  const profileRaw = (candidate.profile ?? {}) as Record<string, unknown>;
+  const HEX = /^#[0-9a-fA-F]{6}$/;
+  const profile: PlayerProfile = {
+    avatar: typeof profileRaw.avatar === "string" && profileRaw.avatar.trim() ? profileRaw.avatar : "\u{1F977}",
+    color: typeof profileRaw.color === "string" && HEX.test(profileRaw.color) ? profileRaw.color : "#fbbf24",
+    titleId: typeof profileRaw.titleId === "string" ? profileRaw.titleId : null,
+  };
+
+  const miniRaw = (candidate.miniGames ?? {}) as Record<string, unknown>;
+  const miniGames: BestScores = {};
+  for (const [k, v] of Object.entries(miniRaw)) {
+    if (typeof v === "number" && Number.isFinite(v)) miniGames[k] = v;
+  }
+
+  const guildRaw = candidate.guild as Record<string, unknown> | null | undefined;
+  const guild: GuildMembership | null =
+    typeof guildRaw === "object" && guildRaw !== null &&
+    typeof guildRaw.guildId === "string" && typeof guildRaw.contribution === "number" &&
+    typeof guildRaw.joinedAt === "number"
+      ? {
+          guildId: guildRaw.guildId,
+          contribution: Math.max(0, Math.floor(guildRaw.contribution)),
+          joinedAt: guildRaw.joinedAt,
+        }
+      : null;
+
+  const missionsRaw = (candidate.missions ?? {}) as Record<string, unknown>;
+  const missions = {
+    cleared: Array.isArray(missionsRaw.cleared)
+      ? missionsRaw.cleared.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+
+  const save: FullSave = {
+    player,
+    quests,
+    buildings: { levels, expInvested },
+    equipment,
+    vip,
+    miniGames,
+    profile,
+    guild,
+    missions,
+  };
+
+  // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
+  // plutôt que de corrompre la partie avec des valeurs incohérentes.
+  const check = saveSchema.safeParse({
+    player: { ...save.player, version: Math.max(SAVE_VERSION, save.player.version) },
+    quests: save.quests,
+    buildings: save.buildings.levels,
+    buildingExp: save.buildings.expInvested,
+    equipment: save.equipment,
+    vip: save.vip,
+    miniGames: save.miniGames,
+    profile: save.profile,
+    guild: save.guild,
+    missions: save.missions,
+  });
+  return check.success ? save : def;
+}
+
+/** Écrit la sauvegarde dans localStorage (no-op côté serveur). */
+export function persist(save: FullSave): void {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(SAVE_KEY, serialize(save));
+}
+
+/** Charge la sauvegarde depuis localStorage, ou l'état par défaut. */
+export function load(now = Date.now()): FullSave {
+  if (typeof localStorage === "undefined") return createDefaultSave(now);
+  return deserialize(localStorage.getItem(SAVE_KEY), now);
+}
+
+// ---------------------------------------------------------------------------
+// Synchronisation cloud
+// ---------------------------------------------------------------------------
+
+export interface SyncResult {
+  ok: boolean;
+  /** Message d'erreur lisible, si échec. */
+  error?: string;
+  /** Sauvegarde distante plus récente, si applicable. */
+  remote?: FullSave;
+}
+
+export interface SyncOptions {
+  endpoint: string;
+  /** Jeton d'authentification du joueur. */
+  token: string;
+  method?: "push" | "pull";
+}
+
+/**
+ * Synchronise avec le cloud (best effort) : pousse l'état local ou
+ * récupère le dernier état distant. Les erreurs réseau n'interrompent
+ * jamais le jeu : `ok: false` et le jeu continue sur l'état local.
+ */
+export async function syncCloud(save: FullSave, opts: SyncOptions): Promise<SyncResult> {
+  try {
+    if (opts.method === "pull") {
+      const res = await fetch(opts.endpoint, {
+        headers: { Authorization: `Bearer ${opts.token}` },
+      });
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      const body = (await res.json()) as { state?: unknown };
+      if (typeof body.state !== "string") return { ok: false, error: "Format distant invalide." };
+      return { ok: true, remote: deserialize(body.state) };
+    }
+    const res = await fetch(opts.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${opts.token}` },
+      body: JSON.stringify({ state: serialize(save), savedAt: Date.now() }),
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erreur réseau." };
+  }
+}
