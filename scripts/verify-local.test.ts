@@ -17,6 +17,7 @@ import {
   computeIdleGains,
   createDefaultState,
   expForLevel,
+  featuredSSR,
   gainExp,
   migrateState,
   multiPullCost,
@@ -26,6 +27,7 @@ import {
 } from "../src/lib/game.ts";
 import {
   BUILDINGS,
+  MAX_ITEM_LEVEL,
   NPC_QUESTS,
   buildingObjective,
   claimQuest,
@@ -38,13 +40,17 @@ import {
   questAvailability,
   rankForLevel,
   recordQuestEvent,
+  setProgress,
   startQuest,
 } from "../src/lib/rpg.ts";
 import {
   buyItem,
+  enhanceCost,
+  enhanceItem,
   sellItem,
   shopStock,
   unequipSlot,
+  type OwnedEquipment,
 } from "../src/lib/market.ts";
 import {
   activateVip,
@@ -93,6 +99,7 @@ import {
   AFFINITY_RANKS,
   MAX_AWAKENINGS,
   MAX_GRADE,
+  MAX_NINJA_LEVEL,
   addAffinityPoints,
   affinityBonus,
   affinityRankFor,
@@ -104,8 +111,13 @@ import {
   effectiveNinja,
   evolutionCost,
   evolveNinja,
+  expForNinjaLevel,
+  gainNinjaExp,
   gradeMultiplier,
+  levelMultiplier,
   nextAffinityRank,
+  ninjaExpOf,
+  ninjaLevelOf,
   teamSynergy,
 } from "../src/lib/ninja-progression.ts";
 import {
@@ -281,7 +293,11 @@ test("échoppe : le stock exclut les articles VIP", () => {
 
 test("échoppe : achat, équipement automatique, refus double", () => {
   const rich = { ...createDefaultState(0), ryo: 10_000 };
-  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const empty = {
+    owned: [] as string[],
+    equipped: { arme: null as string | null, artefact: null as string | null, tenue: null as string | null, talisman: null as string | null },
+    levels: {} as Record<string, number>,
+  };
   const r1 = buyItem(rich, empty, "kunai");
   assert.equal(r1.player.ryo, 10_000 - 120);
   assert.equal(r1.equipment.equipped.arme, "kunai");
@@ -292,7 +308,11 @@ test("échoppe : achat, équipement automatique, refus double", () => {
 
 test("échoppe : vente à 50 %, article équipé interdit", () => {
   const rich = { ...createDefaultState(0), ryo: 10_000 };
-  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const empty = {
+    owned: [] as string[],
+    equipped: { arme: null as string | null, artefact: null as string | null, tenue: null as string | null, talisman: null as string | null },
+    levels: {} as Record<string, number>,
+  };
   const r1 = buyItem(rich, empty, "kunai");
   assert.throws(() => sellItem(r1.player, r1.equipment, "kunai"));
   const unequipped = unequipSlot(r1.equipment, "arme");
@@ -735,6 +755,121 @@ test("migration : éveils par défaut à 0 et bornés à 3", () => {
   const s = migrateState({ ninjas: ["kaen"], ninjaAwakenings: { kaen: 99 } }, 0);
   assert.equal(s.ninjaAwakenings["kaen"], 3);
   assert.equal(migrateState(null, 0).ninjaAwakenings["kaen"], undefined);
+});
+
+test("migration : niveaux et exp des ninjas par défaut et bornés", () => {
+  const s = migrateState({ ninjas: ["kaen"], ninjaLevels: { kaen: 99 }, ninjaExp: { kaen: -5 } }, 0);
+  assert.equal(s.ninjaLevels["kaen"], 30);
+  assert.equal(s.ninjaExp["kaen"], 0);
+  assert.equal(migrateState(null, 0).ninjaLevels["kaen"], undefined);
+});
+
+test("bannière : vedette hebdomadaire, pitié = SSR vedette, doublons convertis en fragments", () => {
+  const WEEK = 7 * 24 * 3_600_000;
+  const a = featuredSSR(0);
+  const b = featuredSSR(WEEK);
+  assert.equal(featuredSSR(0).id, a.id); // déterministe
+  assert.notEqual(a.id, b.id); // rotation hebdomadaire (pool SSR > 1)
+  assert.equal(featuredSSR(WEEK).id, b.id);
+  // Pitié en mode bannière : le SSR obtenu est la vedette de la semaine.
+  const feat = featuredSSR();
+  const pityState = { ...createDefaultState(0), ryo: 1_000_000, pity: GACHA.PITY_LIMIT - 1 };
+  const r = pullGacha(pityState, () => 0.999, true);
+  assert.equal(r.outcome.kind, "ninja");
+  if (r.outcome.kind === "ninja") {
+    assert.equal(r.outcome.ninja.rarity, "SSR");
+    assert.equal(r.outcome.ninja.id, feat.id);
+  }
+  assert.equal(r.state.pity, 0);
+  // Doublon de la vedette : +50 fragments, pas de nouveau ninja.
+  const owned = {
+    ...createDefaultState(0),
+    ryo: 1_000_000,
+    ninjas: [feat.id],
+    team: [feat.id],
+  };
+  const r2 = pullGacha(owned, () => 0.01, true); // roll < BANNER_SSR_RATE, puis vedette
+  assert.equal(r2.outcome.kind, "ninja");
+  if (r2.outcome.kind === "ninja") {
+    assert.equal(r2.outcome.isNew, false);
+    assert.equal(r2.outcome.ninja.id, feat.id);
+  }
+  assert.equal(r2.state.fragments, GACHA.DUPLICATE_FRAGMENTS.SSR);
+  assert.equal(r2.state.ninjas.length, 1);
+  // Sans bannière, la pitié donne un SSR quelconque (taux classique).
+  const r3 = pullGacha(pityState, () => 0.999, false);
+  if (r3.outcome.kind === "ninja") assert.equal(r3.outcome.ninja.rarity, "SSR");
+});
+
+test("équipement : amélioration payante croissante, plafond, niveaux et bonus de set dans computeStats", () => {
+  const rich = { ...createDefaultState(0), ryo: 1_000_000 };
+  const empty: OwnedEquipment = {
+    owned: [],
+    equipped: { arme: null, artefact: null, tenue: null, talisman: null },
+    levels: {},
+  };
+  const bought = buyItem(rich, empty, "katana-brume");
+  const player = bought.player;
+  const eq = bought.equipment;
+  assert.equal(eq.levels["katana-brume"] ?? 0, 0);
+  const c0 = enhanceCost(0, "rare");
+  const e1 = enhanceItem(player, eq, "katana-brume");
+  assert.equal(e1.equipment.levels["katana-brume"], 1);
+  assert.equal(e1.player.ryo, player.ryo - c0);
+  assert.ok(enhanceCost(1, "rare") > c0);
+  assert.ok(enhanceCost(0, "epique") > enhanceCost(0, "commun"));
+  assert.throws(() => enhanceItem(player, empty, "katana-brume")); // non possédé
+  const maxedEq: OwnedEquipment = { ...eq, levels: { "katana-brume": MAX_ITEM_LEVEL } };
+  assert.throws(() => enhanceItem({ ...rich, ryo: 10_000_000 }, maxedEq, "katana-brume"));
+  // computeStats intègre le niveau de l'article (+10 % de bonus par niveau).
+  const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+  const one = { arme: "katana-brume" as string | null, artefact: null, tenue: null, talisman: null };
+  const base = computeStats(state, one, {});
+  const up = computeStats(state, one, { "katana-brume": MAX_ITEM_LEVEL });
+  assert.ok(up.force > base.force);
+  // Bonus de set « givre » : katana-brume + foulard-givre équipés.
+  const two = { arme: "katana-brume" as string | null, artefact: "foulard-givre" as string | null, tenue: null, talisman: null };
+  const sp = setProgress(two);
+  assert.equal(sp.length, 1);
+  assert.equal(sp[0].setId, "givre");
+  assert.equal(sp[0].active, true);
+  const withSet = computeStats(state, two, {});
+  const withoutSecond = computeStats(state, one, {});
+  assert.ok(withSet.agilite >= withoutSecond.agilite + 20); // bonus propre du foulard
+  assert.equal(setProgress(one).length, 1); // set partiel non actif
+  assert.equal(setProgress(one)[0].active, false);
+});
+
+test("niveaux de ninja : exp en cascade, plafond, multiplicateur et stats effectives", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+  assert.equal(ninjaLevelOf(state, "kaen"), 1);
+  assert.equal(ninjaExpOf(state, "kaen"), 0);
+  const amount = expForNinjaLevel(1) + expForNinjaLevel(2) + 10;
+  const r = gainNinjaExp(state, "kaen", amount);
+  assert.equal(ninjaLevelOf(r.state, "kaen"), 3);
+  assert.equal(r.levelsGained, 2);
+  assert.equal(ninjaExpOf(r.state, "kaen"), 10);
+  // Ninja non possédé : aucun gain.
+  assert.equal(gainNinjaExp(state, "raiden", 100).levelsGained, 0);
+  // Plafond de niveau : exp remise à zéro.
+  const maxed = gainNinjaExp(
+    { ...state, ninjaLevels: { kaen: MAX_NINJA_LEVEL }, ninjaExp: { kaen: 0 } },
+    "kaen",
+    10_000
+  );
+  assert.equal(ninjaLevelOf(maxed.state, "kaen"), MAX_NINJA_LEVEL);
+  assert.equal(ninjaExpOf(maxed.state, "kaen"), 0);
+  assert.equal(levelMultiplier(1), 1);
+  assert.ok(Math.abs(levelMultiplier(MAX_NINJA_LEVEL) - 1.58) < 1e-9);
+  const base = effectiveNinja(kaen, 1, 0, 0, 1);
+  const lv10 = effectiveNinja(kaen, 1, 0, 0, 10);
+  assert.equal(
+    lv10.atk,
+    Math.floor(kaen.atk * (gradeMultiplier(1) * awakenMultiplier(0) * levelMultiplier(10)))
+  );
+  assert.ok(lv10.atk > base.atk);
 });
 
 test("statistiques effectives : grade et affinité cumulés", () => {

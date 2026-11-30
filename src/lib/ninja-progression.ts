@@ -56,6 +56,26 @@ export function awakenMultiplier(awakenings: number): number {
   return 1 + 0.1 * Math.max(0, Math.min(MAX_AWAKENINGS, awakenings));
 }
 
+// ---------------------------------------------------------------------------
+// Niveaux des ninjas (exp gagnée en mission, +2 % de stats par niveau)
+// ---------------------------------------------------------------------------
+
+export const MAX_NINJA_LEVEL = 30;
+
+/** Exp nécessaire pour passer du niveau de ninja `level` à `level + 1`. */
+export function expForNinjaLevel(level: number): number {
+  return 60 + level * level * 5;
+}
+
+/** Multiplicateur de statistiques par niveau de ninja : +2 % par niveau. */
+export function levelMultiplier(level: number): number {
+  const lv = Math.max(1, Math.min(MAX_NINJA_LEVEL, level));
+  return 1 + 0.02 * (lv - 1);
+}
+
+/** Exp offerte à chaque membre du groupe à chaque victoire de mission. */
+export const NINJA_EXP_PER_MISSION = 30;
+
 /** Multiplicateur de statistiques par grade : +15 % par étoile au-delà de 1. */
 export function gradeMultiplier(grade: number): number {
   return 1 + (Math.max(1, Math.min(MAX_GRADE, grade)) - 1) * 0.15;
@@ -133,9 +153,11 @@ export function effectiveNinja(
   ninja: Ninja,
   grade = 1,
   affinityPoints = 0,
-  awakenings = 0
+  awakenings = 0,
+  level = 1
 ): EffectiveNinja {
-  const g = gradeMultiplier(grade) * awakenMultiplier(awakenings);
+  const g =
+    gradeMultiplier(grade) * awakenMultiplier(awakenings) * levelMultiplier(level);
   return {
     atk: Math.floor(ninja.atk * g),
     hp: Math.floor(ninja.hp * g),
@@ -187,6 +209,54 @@ export function affinityOf(state: PlayerState, ninjaId: string): number {
 /** Rang d'éveil d'un ninja possédé (0 par défaut). */
 export function awakeningsOf(state: PlayerState, ninjaId: string): number {
   return Math.max(0, Math.min(MAX_AWAKENINGS, state.ninjaAwakenings[ninjaId] ?? 0));
+}
+
+/** Niveau d'un ninja possédé (1 par défaut). */
+export function ninjaLevelOf(state: PlayerState, ninjaId: string): number {
+  return Math.max(1, Math.min(MAX_NINJA_LEVEL, state.ninjaLevels[ninjaId] ?? 1));
+}
+
+/** Exp cumulée d'un ninja possédé (0 par défaut). */
+export function ninjaExpOf(state: PlayerState, ninjaId: string): number {
+  return Math.max(0, state.ninjaExp[ninjaId] ?? 0);
+}
+
+export interface NinjaExpResult {
+  state: PlayerState;
+  levelsGained: number;
+}
+
+/**
+ * Ajoute de l'exp à un ninja possédé et applique les montées de niveau
+ * en cascade (plafond `MAX_NINJA_LEVEL`). Pur.
+ */
+export function gainNinjaExp(
+  state: PlayerState,
+  ninjaId: string,
+  amount: number
+): NinjaExpResult {
+  if (!state.ninjas.includes(ninjaId) || amount <= 0) {
+    return { state, levelsGained: 0 };
+  }
+  let level = ninjaLevelOf(state, ninjaId);
+  let exp = ninjaExpOf(state, ninjaId) + Math.floor(amount);
+  let levelsGained = 0;
+  let need = expForNinjaLevel(level);
+  while (level < MAX_NINJA_LEVEL && exp >= need) {
+    exp -= need;
+    level += 1;
+    levelsGained += 1;
+    need = expForNinjaLevel(level);
+  }
+  if (level >= MAX_NINJA_LEVEL) exp = 0;
+  return {
+    state: {
+      ...state,
+      ninjaLevels: { ...state.ninjaLevels, [ninjaId]: level },
+      ninjaExp: { ...state.ninjaExp, [ninjaId]: exp },
+    },
+    levelsGained,
+  };
 }
 
 /**

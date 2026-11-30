@@ -41,16 +41,18 @@ import {
   type QuestProgressState,
   type Slot,
 } from "../lib/rpg.ts";
-import { buyItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
+import { buyItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import {
   AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MINI_GAME,
   AFFINITY_PER_MISSION,
+  NINJA_EXP_PER_MISSION,
   addAffinityPoints,
   awakenNinja as awakenNinjaState,
   awakeningsOf,
   evolveNinja as evolveNinjaState,
+  gainNinjaExp,
   gradeOf,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
@@ -88,6 +90,8 @@ export interface UseGameProgress {
     addRyo: (amount: number) => void;
     pull: () => GachaResult | null;
     pullMulti: () => GachaMultiResult | null;
+    pullBanner: () => GachaResult | null;
+    pullMultiBanner: () => GachaMultiResult | null;
     setPseudo: (pseudo: string) => void;
     startQuestById: (questId: string) => void;
     claimQuestById: (questId: string) => boolean;
@@ -97,6 +101,7 @@ export interface UseGameProgress {
     investBuildingExp: (buildingId: BuildingId, amount: number) => void;
     buyEquipment: (itemId: string) => boolean;
     sellEquipment: (itemId: string) => boolean;
+    enhanceEquipment: (itemId: string) => boolean;
     equipEquipment: (itemId: string) => void;
     unequipEquipment: (slot: Slot) => void;
     setTeamOrder: (ids: string[]) => void;
@@ -236,6 +241,36 @@ export function useGameProgress(): UseGameProgress {
         if (result) setLastMultiPull(result);
         return result;
       },
+      pullBanner: () => {
+        let result: GachaResult | null = null;
+        setSave((s) => {
+          try {
+            const g = pullGacha(s.player, Math.random, true);
+            result = g;
+            const { quests } = recordQuestEvent(s.quests, "invocations", 1);
+            return { ...s, player: g.state, quests };
+          } catch {
+            return s;
+          }
+        });
+        if (result) setLastPull(result);
+        return result;
+      },
+      pullMultiBanner: () => {
+        let result: GachaMultiResult | null = null;
+        setSave((s) => {
+          try {
+            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, true);
+            result = g;
+            const { quests } = recordQuestEvent(s.quests, "invocations", GACHA.MULTI_PULL_SIZE);
+            return { ...s, player: g.state, quests };
+          } catch {
+            return s;
+          }
+        });
+        if (result) setLastMultiPull(result);
+        return result;
+      },
       setPseudo: (pseudo) =>
         setSave((s) => ({
           ...s,
@@ -334,6 +369,19 @@ export function useGameProgress(): UseGameProgress {
         setSave((s) => {
           try {
             const r = sellItem(s.player, s.equipment, itemId);
+            ok = true;
+            return { ...s, player: r.player, equipment: r.equipment };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
+      },
+      enhanceEquipment: (itemId) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const r = enhanceItem(s.player, s.equipment, itemId);
             ok = true;
             return { ...s, player: r.player, equipment: r.equipment };
           } catch {
@@ -465,9 +513,15 @@ export function useGameProgress(): UseGameProgress {
                   AFFINITY_PER_MISSION * (r.firstClear ? 2 : 1)
                 )
               : withFragments;
+            // Exp des ninjas du groupe actif (doublée à la première victoire).
+            let withNinjaExp = player;
+            const ninjaGain = NINJA_EXP_PER_MISSION * (r.firstClear ? 2 : 1);
+            for (const id of withNinjaExp.team) {
+              withNinjaExp = gainNinjaExp(withNinjaExp, id, ninjaGain).state;
+            }
             return {
               ...s,
-              player,
+              player: withNinjaExp,
               quests,
               guild,
               missions: {

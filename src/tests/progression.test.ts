@@ -9,6 +9,7 @@ import {
   AFFINITY_PER_MISSION,
   MAX_AWAKENINGS,
   MAX_GRADE,
+  MAX_NINJA_LEVEL,
   addAffinityPoints,
   affinityRankFor,
   awakenMultiplier,
@@ -19,7 +20,12 @@ import {
   effectiveNinja,
   evolutionCost,
   evolveNinja,
+  expForNinjaLevel,
+  gainNinjaExp,
   gradeMultiplier,
+  levelMultiplier,
+  ninjaExpOf,
+  ninjaLevelOf,
   teamSynergy,
 } from "../lib/ninja-progression.ts";
 import {
@@ -123,6 +129,36 @@ describe("éveil au-delà du grade maximum", () => {
       ninjaAwakenings: { kaen: MAX_AWAKENINGS },
     };
     expect(() => awakenNinja(maxed, "kaen")).toThrow();
+  });
+});
+
+describe("niveaux des ninjas", () => {
+  it("gagne de l'exp en cascade, avec plafond à 30", () => {
+    const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+    expect(ninjaLevelOf(state, "kaen")).toBe(1);
+    expect(ninjaExpOf(state, "kaen")).toBe(0);
+    const r = gainNinjaExp(state, "kaen", expForNinjaLevel(1) + expForNinjaLevel(2) + 10);
+    expect(ninjaLevelOf(r.state, "kaen")).toBe(3);
+    expect(r.levelsGained).toBe(2);
+    expect(ninjaExpOf(r.state, "kaen")).toBe(10);
+    expect(gainNinjaExp(state, "raiden", 100).levelsGained).toBe(0);
+    const maxed = gainNinjaExp(
+      { ...state, ninjaLevels: { kaen: MAX_NINJA_LEVEL }, ninjaExp: { kaen: 0 } },
+      "kaen",
+      10_000
+    );
+    expect(ninjaLevelOf(maxed.state, "kaen")).toBe(MAX_NINJA_LEVEL);
+    expect(ninjaExpOf(maxed.state, "kaen")).toBe(0);
+  });
+
+  it("applique +2 % de statistiques par niveau dans effectiveNinja", () => {
+    const kaen = NINJAS.find((n) => n.id === "kaen");
+    if (!kaen) throw new Error("ninja de test manquant");
+    expect(levelMultiplier(1)).toBe(1);
+    expect(levelMultiplier(MAX_NINJA_LEVEL)).toBeCloseTo(1.58);
+    expect(effectiveNinja(kaen, 1, 0, 0, 10).atk).toBeGreaterThan(
+      effectiveNinja(kaen, 1).atk
+    );
   });
 });
 
