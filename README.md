@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 61 vérifications passent.
+> (modules purs uniquement, sans dépendance). 64 vérifications passent.
 
 ## Architecture
 
@@ -35,8 +35,10 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
-| `src/lib/mini-games.ts` | Règles de scoring pures des quatre mini-jeux, bonus de difficulté par niveau, records |
+| `src/lib/mini-games.ts` | Règles de scoring pures des cinq mini-jeux (Réflexe, Sceau, Shuriken, Parade, Pont de corde), bonus de difficulté par niveau, records |
 | `src/lib/dailies.ts` | Quêtes quotidiennes rotatives : 3 quêtes/jour (tirage déterministe par date), progression = delta des compteurs depuis le snapshot de début de jour, réclamation unique par jour |
+| `src/lib/achievements.ts` | Succès : 13 paliers évalués sur le contexte de jeu (niveau, collection, grades/éveils, missions, records, guilde, VIP), débloqués puis réclamés une fois pour leurs récompenses |
+| `src/lib/guild-quest.ts` | Quête de guilde hebdomadaire : rotation par semaine ISO, progression = delta de contribution depuis le snapshot, réclamation unique par semaine |
 | `src/lib/checkout-core.ts` | Noyau du tunnel VIP : validation des requêtes, sessions, webhooks, actions (pur et testable) |
 | `src/lib/guilds.ts` | Guildes : adhésion, contributions, bonus de guilde (1 % par membre, plafonné à 10 %), classements |
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
@@ -53,10 +55,10 @@ npm run typecheck  # tsc --noEmit
 | `src/components/ninja-portrait.tsx` | Portrait SVG de ninja par élément, cadré sans déformation, anneau de rareté |
 | `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement et vente |
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
-| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s, autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ et quotidiennes, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
+| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
 | `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, quêtes du jour et journal de quêtes |
-| `src/components/ninja-hub.tsx` | Profil, invocations, mini-jeux, guildes |
-| `src/components/mini-games.tsx` | Quatre mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre |
+| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, guildes (quête hebdomadaire) et succès |
+| `src/components/mini-games.tsx` | Cinq mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde |
 
 ## Roadmap
 
@@ -64,7 +66,7 @@ npm run typecheck  # tsc --noEmit
 2. [x] Rangs, équipement et gains hors-ligne : rangs, idle et équipement livrés ; coffre VIP branché au hook.
 6. [x] Combats de missions : affinités élémentaires, 8 missions rang D à S (niveaux 1 à 30), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
 7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades, évolution et éveil des ninjas (jusqu'à 3 éveils au-delà de 5★, bonus d'affinité à chaque évolution/éveil, bandeau animé), niveaux de ninja (exp des missions, +2 % par niveau), bannière d'invocation à taux up (vedette hebdomadaire, doublons = fragments), inventaire à quatre emplacements avec amélioration (5 niveaux) et bonus de set, rang d'affinité E à S, personnalisation (avatar, couleur, titres), classement global avec ligues.
-3. [x] Mini-jeux : quatre jeux avec records sauvegardés et animations (fade-in, pop, shake) ; respect de `prefers-reduced-motion`.
+3. [x] Mini-jeux : cinq jeux avec records sauvegardés et animations (fade-in, pop, shake) : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde ; respect de `prefers-reduced-motion`.
 4. [x] Marché / Échoppe : achat/vente sur quatre emplacements (arme, artefact, tenue, talisman).
 5. [x] Tunnel d'abonnement VIP : bouton d'abonnement branché à `/api/checkout` (mode démo sans clé), webhook `/api/webhook`, coffre mensuel, activation et annulation.
 
@@ -82,4 +84,4 @@ npm run typecheck  # tsc --noEmit
 - 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.
 - 8 missions de combat rang D à S, du niveau 1 au niveau 30, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
-- 5 bâtiments, 6 rangs, 4 mini-jeux avec records, 3 guildes avec classement, 8 rivaux au classement mondial.
+- 5 bâtiments, 6 rangs, 5 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.

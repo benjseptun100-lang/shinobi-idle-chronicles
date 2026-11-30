@@ -59,7 +59,11 @@ import {
   vipChestContents,
 } from "../src/lib/payments.ts";
 import {
+  MINI_GAMES,
+  PONT_ROUNDS,
+  miniGameReward,
   paradeReward,
+  pontReward,
   reflexeReward,
   sceauReward,
   shurikenReward,
@@ -129,6 +133,21 @@ import {
   dateKeyOf,
   rollDailies,
 } from "../src/lib/dailies.ts";
+import {
+  ACHIEVEMENTS,
+  claimAchievement,
+  createAchievementsState,
+  evaluateAchievements,
+} from "../src/lib/achievements.ts";
+import {
+  GUILD_QUEST_POOL,
+  claimGuildQuest,
+  createGuildQuestState,
+  guildQuestFor,
+  guildQuestProgress,
+  rollGuildQuest,
+  weekKeyOf,
+} from "../src/lib/guild-quest.ts";
 import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
@@ -1166,4 +1185,70 @@ test("quotidiennes : snapshot de jour, progression delta plafonnée, réclamatio
   assert.equal(next.dateKey, dateKeyOf(day2));
   assert.deepEqual(next.claimed, []);
   assert.equal(next.base[q.counter], full[q.counter]);
+});
+
+// --- achievements.ts / guild-quest.ts / pont ----------------------------------
+
+test("succès : évaluation idempotente et réclamation unique", () => {
+  const base = { ...createDefaultState(0), level: 5, ninjas: ["kaen"], team: ["kaen"], ryo: 10_000 };
+  const ctx = {
+    player: base,
+    counters: { exp_cumule: 0, victoires: 0, invocations: 20, mini_jeux: 0 },
+    missionsCleared: 0,
+    miniGames: {},
+    guild: { guildId: "g1", contribution: 0, joinedAt: 0 },
+    vipActive: false,
+  };
+  let st = evaluateAchievements(ctx, createAchievementsState());
+  const ids = [...st.unlocked];
+  for (const id of ["level-5", "first-ninja", "invoker-20", "rich-10k", "guildie"]) {
+    assert.ok(ids.includes(id), id);
+  }
+  assert.ok(!ids.includes("star-5"));
+  st = evaluateAchievements(ctx, st); // idempotent
+  assert.deepEqual([...st.unlocked].sort(), [...ids].sort());
+  assert.throws(() => claimAchievement(st, "star-5")); // pas débloqué
+  const c = claimAchievement(st, "level-5");
+  assert.ok(c.claimed.includes("level-5"));
+  assert.throws(() => claimAchievement(c, "level-5")); // déjà réclamé
+  assert.throws(() => claimAchievement(st, "inconnu"));
+  assert.ok(ACHIEVEMENTS.length >= 12);
+});
+
+test("quête de guilde hebdomadaire : rotation ISO, snapshot, progression, réclamation", () => {
+  const t = Date.now();
+  const key = weekKeyOf(t);
+  assert.match(key, /^\d{4}-W\d{2}$/);
+  const q = guildQuestFor(t);
+  assert.ok(GUILD_QUEST_POOL.includes(q));
+  assert.equal(guildQuestFor(t).id, q.id); // déterministe
+  const membership = { guildId: "g1", contribution: 100, joinedAt: 0 };
+  const prev = createGuildQuestState(t - 8 * 86_400_000); // semaine précédente
+  const st = rollGuildQuest(prev, membership, t); // bascule : snapshot figé
+  assert.equal(st.weekKey, key);
+  assert.equal(st.baseContribution, 100);
+  assert.equal(st.claimed, false);
+  assert.equal(guildQuestProgress(q, st, membership), 0);
+  const full = { ...membership, contribution: 100 + q.amount + 10 };
+  assert.equal(guildQuestProgress(q, st, full), q.amount); // plafonné
+  assert.throws(() => claimGuildQuest(q, st, membership, t)); // incomplet
+  assert.throws(() => claimGuildQuest(q, st, null, t)); // sans guilde
+  const c = claimGuildQuest(q, st, { ...membership, contribution: 100 + q.amount }, t);
+  assert.equal(c.claimed, true);
+  assert.throws(() => claimGuildQuest(q, c, full, t)); // double réclamation
+  const nextWeek = rollGuildQuest(c, full, t + 8 * 86_400_000); // semaine suivante : reset
+  assert.notEqual(nextWeek.weekKey, key);
+  assert.equal(nextWeek.claimed, false);
+});
+
+test("mini-jeu Pont de corde : scoring par précision sur 5 essais", () => {
+  const p = createDefaultState(0);
+  const fail = pontReward(p, 1, PONT_ROUNDS);
+  assert.equal(fail.success, false);
+  assert.ok(fail.ryo >= 5);
+  const win = pontReward(p, 4, PONT_ROUNDS);
+  assert.equal(win.success, true);
+  assert.ok(win.exp > 0 && win.ryo > 0);
+  assert.equal(miniGameReward(p, "pont", 4, PONT_ROUNDS).success, true);
+  assert.equal(MINI_GAMES.length, 5);
 });

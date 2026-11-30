@@ -1,12 +1,13 @@
 /**
- * Mini-jeux ninja : Réflexe, Sceau du parchemin, Lancer de shuriken
- * et Parade du sabre. Les règles de scoring sont dans `lib/mini-games.ts`.
+ * Mini-jeux ninja : Réflexe, Sceau du parchemin, Lancer de shuriken,
+ * Parade du sabre et Pont de corde. Règles de scoring : `lib/mini-games.ts`.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import {
   MINI_GAMES,
+  PONT_ROUNDS,
   REFLEXE_SUCCESS_MS,
   SHURIKEN_DURATION_MS,
   type MiniGameId,
@@ -31,6 +32,7 @@ export default function MiniGames({ game }: { game: UseGameProgress }) {
         <MiniGameSeal game={game} />
         <MiniGameShuriken game={game} />
         <MiniGameParade game={game} />
+        <MiniGamePont game={game} />
       </div>
       <p className="text-xs text-slate-500">
         Records :{" "}
@@ -403,6 +405,112 @@ function MiniGameParade({ game }: { game: UseGameProgress }) {
             {phase === "idle" ? "Commencer" : "Compter les points"}
           </button>
         )}
+      </div>
+      {result && <p className="mt-2 text-xs text-amber-300 animate-fade-in">{result}</p>}
+    </div>
+  );
+}
+
+// --- Pont de corde -----------------------------------------------------------
+
+const PONT_ZONE = { min: 42, max: 58 };
+
+function MiniGamePont({ game }: { game: UseGameProgress }) {
+  const [phase, setPhase] = useState<"idle" | "playing" | "done">("idle");
+  const [pos, setPos] = useState(0);
+  const [round, setRound] = useState(0);
+  const [hits, setHits] = useState(0);
+  const [result, setResult] = useState<string | null>(null);
+  const timer = useRef<number | null>(null);
+  const posRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearInterval(timer.current);
+    },
+    []
+  );
+
+  const start = () => {
+    setPhase("playing");
+    setRound(0);
+    setHits(0);
+    setResult(null);
+    setPos(0);
+    posRef.current = 0;
+    let p = 0;
+    let d = 1;
+    if (timer.current !== null) window.clearInterval(timer.current);
+    timer.current = window.setInterval(() => {
+      p += d * 1.6;
+      if (p >= 100) {
+        p = 100;
+        d = -1;
+      }
+      if (p <= 0) {
+        p = 0;
+        d = 1;
+      }
+      posRef.current = p;
+      setPos(p);
+    }, 16);
+  };
+
+  const release = () => {
+    if (phase !== "playing") return;
+    const p = posRef.current;
+    const ok = p >= PONT_ZONE.min && p <= PONT_ZONE.max;
+    const newHits = hits + (ok ? 1 : 0);
+    const newRound = round + 1;
+    setHits(newHits);
+    setRound(newRound);
+    if (newRound >= PONT_ROUNDS) {
+      if (timer.current !== null) window.clearInterval(timer.current);
+      setPhase("done");
+      const r = game.actions.finishMiniGame("pont", newHits, PONT_ROUNDS);
+      setResult(
+        r
+          ? `${newHits}/${PONT_ROUNDS} dans la zone · +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.isRecord ? " · NOUVEAU RECORD" : ""}`
+          : "Partie terminée."
+      );
+    }
+  };
+
+  const def = MINI_GAMES.find((m) => m.id === "pont") ?? MINI_GAMES[4];
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h4 className="font-semibold">{def.name}</h4>
+        <span className="text-[11px] text-slate-500">
+          Record : {game.save.miniGames.pont !== undefined ? `${game.save.miniGames.pont}/${PONT_ROUNDS}` : "—"}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-slate-400">{def.description}</p>
+      <div className="relative mt-3 h-8 w-full overflow-hidden rounded-full bg-slate-800 ring-1 ring-slate-700">
+        <div
+          className="absolute inset-y-0 bg-emerald-500/40"
+          style={{ left: `${PONT_ZONE.min}%`, width: `${PONT_ZONE.max - PONT_ZONE.min}%` }}
+        />
+        <div
+          className="absolute top-1/2 h-6 w-2 -translate-y-1/2 -translate-x-1/2 rounded bg-amber-400 transition-none"
+          style={{ left: `${pos}%` }}
+        />
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <span className="text-[11px] text-slate-500">
+          {phase === "playing" ? `Essai ${Math.min(round + 1, PONT_ROUNDS)}/${PONT_ROUNDS} · ${hits} réussi(s)` : "5 essais, zone verte au centre"}
+        </span>
+        <button
+          onClick={phase === "playing" ? release : start}
+          className={
+            "rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors " +
+            (phase === "playing"
+              ? "bg-emerald-600 text-white hover:bg-emerald-500"
+              : "bg-amber-500 text-slate-950 hover:bg-amber-400")
+          }
+        >
+          {phase === "playing" ? "Lâcher !" : phase === "done" ? "Rejouer" : "Commencer"}
+        </button>
       </div>
       {result && <p className="mt-2 text-xs text-amber-300 animate-fade-in">{result}</p>}
     </div>
