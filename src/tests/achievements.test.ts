@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { NINJAS, createDefaultState } from "../lib/game.ts";
+import {
+  ACHIEVEMENTS,
+  claimAchievement,
+  createAchievementsState,
+  evaluateAchievements,
+  type AchievementContext,
+} from "../lib/achievements.ts";
+
+function ctxWith(patch: Partial<AchievementContext> = {}): AchievementContext {
+  return {
+    player: createDefaultState(0),
+    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 0 },
+    missionsCleared: 0,
+    miniGames: {},
+    guild: null,
+    vipActive: false,
+    ...patch,
+  };
+}
+
+describe("succès", () => {
+  it("évalue et débloque selon le contexte, de façon idempotente", () => {
+    const ssr = NINJAS.find((n) => n.rarity === "SSR");
+    if (!ssr) throw new Error("SSR manquant");
+    const player = {
+      ...createDefaultState(0),
+      level: 5,
+      ryo: 10_000,
+      ninjas: [ssr.id],
+      team: [ssr.id],
+      ninjaGrades: { [ssr.id]: 5 },
+      ninjaAwakenings: { [ssr.id]: 3 },
+    };
+    const ctx = ctxWith({
+      player,
+      counters: { exp_cumule: 0, victoires: 0, invocations: 20, mini_jeux: 0 },
+      miniGames: { reflexe: 250 },
+      guild: { guildId: "g1", contribution: 0, joinedAt: 0 },
+      vipActive: true,
+    });
+    const st = evaluateAchievements(ctx, createAchievementsState());
+    for (const id of ["level-5", "first-ninja", "first-ssr", "star-5", "transcendent", "invoker-20", "gamer", "rich-10k", "guildie", "vip"]) {
+      expect(st.unlocked).toContain(id);
+    }
+    const again = evaluateAchievements(ctx, st);
+    expect([...again.unlocked].sort()).toEqual([...st.unlocked].sort());
+  });
+
+  it("réclame une récompense une seule fois", () => {
+    const ctx = ctxWith({ player: { ...createDefaultState(0), level: 5 } });
+    const st = evaluateAchievements(ctx, createAchievementsState());
+    expect(st.unlocked).toContain("level-5");
+    expect(() => claimAchievement(st, "first-ninja")).toThrow();
+    const c = claimAchievement(st, "level-5");
+    expect(c.claimed).toContain("level-5");
+    expect(() => claimAchievement(c, "level-5")).toThrow();
+    expect(() => claimAchievement(st, "inconnu")).toThrow();
+    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(12);
+  });
+});

@@ -10,6 +10,16 @@ import { z } from "zod";
 import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
 import { createDailiesState, dateKeyOf, rollDailies, type DailiesState } from "./dailies.ts";
 import {
+  createAchievementsState,
+  type AchievementsState,
+} from "./achievements.ts";
+import {
+  createGuildQuestState,
+  rollGuildQuest,
+  weekKeyOf,
+  type GuildQuestState,
+} from "./guild-quest.ts";
+import {
   createQuestProgress,
   type QuestProgressState,
 } from "./rpg.ts";
@@ -92,6 +102,22 @@ export const dailiesStateSchema = z.object({
   claimed: z.array(z.string()),
 });
 
+export const achievementsStateSchema = z.object({
+  /** Succès débloqués. */
+  unlocked: z.array(z.string()),
+  /** Succès dont la récompense a été réclamée. */
+  claimed: z.array(z.string()),
+});
+
+export const guildQuestStateSchema = z.object({
+  /** Clé de semaine ISO « AAAA-Www ». */
+  weekKey: z.string(),
+  /** Contribution au début de la semaine (snapshot). */
+  baseContribution: z.number().int().min(0),
+  /** Récompense hebdomadaire déjà réclamée. */
+  claimed: z.boolean(),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -110,6 +136,8 @@ export const saveSchema = z.object({
     .nullable(),
   missions: missionsStateSchema,
   dailies: dailiesStateSchema,
+  achievements: achievementsStateSchema,
+  guildQuest: guildQuestStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -151,6 +179,10 @@ export interface FullSave {
   missions: { cleared: string[] };
   /** Quêtes quotidiennes rotatives (jour courant, snapshot, réclamations). */
   dailies: DailiesState;
+  /** Succès débloqués / réclamés. */
+  achievements: AchievementsState;
+  /** Quête de guilde hebdomadaire (semaine ISO, snapshot de contribution). */
+  guildQuest: GuildQuestState;
 }
 
 // ---------------------------------------------------------------------------
@@ -169,6 +201,8 @@ export function createDefaultSave(now = Date.now()): FullSave {
     guild: null,
     missions: { cleared: [] },
     dailies: createDailiesState(now),
+    achievements: createAchievementsState(),
+    guildQuest: createGuildQuestState(now),
   };
 }
 
@@ -188,6 +222,8 @@ export function serialize(save: FullSave): string {
     guild: save.guild,
     missions: save.missions,
     dailies: save.dailies,
+    achievements: save.achievements,
+    guildQuest: save.guildQuest,
   });
 }
 
@@ -319,6 +355,28 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   // Bascule de jour au chargement : nouveau snapshot des compteurs.
   const dailies = rollDailies(dailiesParsed, quests.counters, now);
 
+  const achievementsRaw = (candidate.achievements ?? {}) as Record<string, unknown>;
+  const achievements: AchievementsState = {
+    unlocked: Array.isArray(achievementsRaw.unlocked)
+      ? achievementsRaw.unlocked.filter((x): x is string => typeof x === "string")
+      : [],
+    claimed: Array.isArray(achievementsRaw.claimed)
+      ? achievementsRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+
+  const gqRaw = (candidate.guildQuest ?? {}) as Record<string, unknown>;
+  const guildQuestParsed: GuildQuestState = {
+    weekKey: typeof gqRaw.weekKey === "string" ? gqRaw.weekKey : weekKeyOf(now),
+    baseContribution:
+      typeof gqRaw.baseContribution === "number" && Number.isFinite(gqRaw.baseContribution)
+        ? Math.max(0, Math.floor(gqRaw.baseContribution))
+        : 0,
+    claimed: gqRaw.claimed === true,
+  };
+  // Bascule de semaine au chargement : nouveau snapshot de contribution.
+  const guildQuest = rollGuildQuest(guildQuestParsed, guild, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -330,6 +388,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     guild,
     missions,
     dailies,
+    achievements,
+    guildQuest,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut

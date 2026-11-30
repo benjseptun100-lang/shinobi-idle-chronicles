@@ -34,6 +34,16 @@ import {
   rollDailies,
 } from "../lib/dailies.ts";
 import {
+  ACHIEVEMENTS,
+  claimAchievement,
+  evaluateAchievements,
+} from "../lib/achievements.ts";
+import {
+  claimGuildQuest,
+  guildQuestFor,
+  rollGuildQuest,
+} from "../lib/guild-quest.ts";
+import {
   buildingObjective,
   claimQuest,
   computeBuildingEffects,
@@ -77,6 +87,7 @@ import {
 import {
   activateVip,
   deactivateVip,
+  isVipActive,
   openVipChest,
   vipChestAvailable,
   vipChestContents,
@@ -101,6 +112,8 @@ export interface UseGameProgress {
     startQuestById: (questId: string) => void;
     claimQuestById: (questId: string) => boolean;
     claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
@@ -160,11 +173,25 @@ export function useGameProgress(): UseGameProgress {
       const withRyo = addRyo(withExp, gains.ryo);
       // Compteur de quête « exp cumulée ».
       const { quests } = recordQuestEvent(current.quests, "exp_cumule", gains.exp);
+      const dailies = rollDailies(current.dailies, quests.counters, now);
+      const achievements = evaluateAchievements(
+        {
+          player: withRyo,
+          counters: quests.counters,
+          missionsCleared: current.missions.cleared.length,
+          miniGames: current.miniGames,
+          guild: current.guild,
+          vipActive: isVipActive(current.vip),
+        },
+        current.achievements
+      );
       const next = {
         ...current,
         player: { ...withRyo },
         quests,
-        dailies: rollDailies(current.dailies, quests.counters, now),
+        dailies,
+        achievements,
+        guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
       };
       setSave(next);
       persist(next);
@@ -178,6 +205,18 @@ export function useGameProgress(): UseGameProgress {
         ...current,
         player: { ...current.player, lastSeenAt: now },
         dailies: rollDailies(current.dailies, current.quests.counters, now),
+        achievements: evaluateAchievements(
+          {
+            player: current.player,
+            counters: current.quests.counters,
+            missionsCleared: current.missions.cleared.length,
+            miniGames: current.miniGames,
+            guild: current.guild,
+            vipActive: isVipActive(current.vip),
+          },
+          current.achievements
+        ),
+        guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -196,7 +235,26 @@ export function useGameProgress(): UseGameProgress {
         const leveled = gainExp(s.player, gains.exp).state;
         const player = addRyo({ ...leveled, lastSeenAt: Date.now() }, gains.ryo);
         const { quests } = recordQuestEvent(s.quests, "exp_cumule", gains.exp);
-        return { ...s, player, quests, dailies: rollDailies(s.dailies, quests.counters) };
+        const dailies = rollDailies(s.dailies, quests.counters);
+        const achievements = evaluateAchievements(
+          {
+            player,
+            counters: quests.counters,
+            missionsCleared: s.missions.cleared.length,
+            miniGames: s.miniGames,
+            guild: s.guild,
+            vipActive: isVipActive(s.vip),
+          },
+          s.achievements
+        );
+        return {
+          ...s,
+          player,
+          quests,
+          dailies,
+          achievements,
+          guildQuest: rollGuildQuest(s.guildQuest, s.guild),
+        };
       });
     }, TICK_INTERVAL_MS);
     return () => clearInterval(id);
@@ -338,6 +396,44 @@ export function useGameProgress(): UseGameProgress {
             const player = addFragments(withRyo, quest.rewards.fragments);
             rewards = quest.rewards;
             return { ...s, player, dailies: nextDailies };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimAchievementById: (id) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const a = ACHIEVEMENTS.find((x) => x.id === id);
+            if (!a) return s;
+            const achievements = claimAchievement(s.achievements, id);
+            const { state: leveled } = gainExp(s.player, a.rewards.exp);
+            const withRyo = addRyo(leveled, a.rewards.ryo);
+            const player = addFragments(withRyo, a.rewards.fragments);
+            rewards = a.rewards;
+            return { ...s, player, achievements };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimGuildQuest: () => {
+        let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const gq = rollGuildQuest(s.guildQuest, s.guild, now);
+            const quest = guildQuestFor(now);
+            const guildQuest = claimGuildQuest(quest, gq, s.guild, now);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const withRyo = addRyo(leveled, quest.rewards.ryo);
+            const player = addFragments(withRyo, quest.rewards.fragments);
+            const guild = s.guild ? addContribution(s.guild, quest.rewards.contribution) : s.guild;
+            rewards = quest.rewards;
+            return { ...s, player, guild, guildQuest };
           } catch {
             return s;
           }
@@ -591,9 +687,16 @@ export function useGameProgress(): UseGameProgress {
         let ok = false;
         setSave((s) => {
           try {
-            s.guild = joinGuild(SAMPLE_GUILDS, guildId, s.player.pseudo);
+            const membership = joinGuild(SAMPLE_GUILDS, guildId, s.player.pseudo);
             ok = true;
-            return { ...s, guild: s.guild };
+            return {
+              ...s,
+              guild: membership,
+              guildQuest: {
+                ...rollGuildQuest(s.guildQuest, membership, Date.now()),
+                baseContribution: membership.contribution,
+              },
+            };
           } catch {
             return s;
           }

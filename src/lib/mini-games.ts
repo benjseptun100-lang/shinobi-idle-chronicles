@@ -9,7 +9,7 @@
 
 import type { PlayerState } from "./game.ts";
 
-export type MiniGameId = "reflexe" | "sceau" | "shuriken" | "parade";
+export type MiniGameId = "reflexe" | "sceau" | "shuriken" | "parade" | "pont";
 
 export interface MiniGameDef {
   id: MiniGameId;
@@ -37,6 +37,11 @@ export const MINI_GAMES: MiniGameDef[] = [
     id: "parade",
     name: "Parade du sabre",
     description: "Bloquez les frappes au bon moment : la précision rapporte.",
+  },
+  {
+    id: "pont",
+    name: "Pont de corde",
+    description: "Lâchez la corde quand le curseur est dans la zone verte.",
   },
 ];
 
@@ -122,6 +127,26 @@ export function paradeReward(player: PlayerState, blocks: number, missed: number
 }
 
 // ---------------------------------------------------------------------------
+// Pont de corde : essais réussis (zone verte) sur PONT_ROUNDS essais
+// ---------------------------------------------------------------------------
+
+export const PONT_ROUNDS = 5;
+
+export function pontReward(player: PlayerState, successes: number, attempts: number): Reward {
+  const bonus = difficultyBonus(player);
+  if (attempts <= 0) return { exp: 0, ryo: 0, success: false };
+  const precision = successes / attempts;
+  if (precision < 0.4) {
+    return { exp: 0, ryo: Math.max(5, Math.floor(10 * bonus)), success: false };
+  }
+  return {
+    exp: Math.floor((15 * successes + 25 * Math.floor(precision * 10)) * bonus),
+    ryo: Math.floor((12 * successes + 15 * Math.floor(precision * 10)) * bonus),
+    success: successes >= 3,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Records
 // ---------------------------------------------------------------------------
 
@@ -161,5 +186,7 @@ export function miniGameReward(
       return shurikenReward(player, score, secondary);
     case "parade":
       return paradeReward(player, score, secondary);
+    case "pont":
+      return pontReward(player, score, secondary);
   }
 }

@@ -41,7 +41,14 @@ import {
   guildTotalContribution,
   leaderboard,
   SAMPLE_GUILDS,
+  type GuildMembership,
 } from "../lib/guilds.ts";
+import { ACHIEVEMENTS } from "../lib/achievements.ts";
+import {
+  guildQuestFor,
+  guildQuestProgress,
+  rollGuildQuest,
+} from "../lib/guild-quest.ts";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
@@ -441,6 +448,8 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       </div>
 
       <GuildsSection game={game} />
+
+      <AchievementsSection game={game} />
     </div>
   );
 }
@@ -541,6 +550,126 @@ function MultiPullBanner({ game }: { game: UseGameProgress }) {
 
 // --- Mini-jeu : Réflexe ------------------------------------------------------
 
+function GuildQuestPanel({
+  game,
+  membership,
+}: {
+  game: UseGameProgress;
+  membership: GuildMembership;
+}) {
+  const { save, actions } = game;
+  const now = Date.now();
+  const state = rollGuildQuest(save.guildQuest, membership, now);
+  const quest = guildQuestFor(now);
+  const prog = guildQuestProgress(quest, state, membership);
+  const done = prog >= quest.amount;
+  const claimed = state.claimed;
+  return (
+    <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">🗓️ Quête de guilde · {quest.label}</p>
+        <span className="text-[11px] text-slate-500">{state.weekKey}</span>
+      </div>
+      <p className="mt-0.5 text-xs text-slate-400">{quest.description}</p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700">
+          <div
+            className={
+              "h-full rounded-full transition-all duration-500 " +
+              (done ? "bg-gradient-to-r from-emerald-400 to-teal-300" : "bg-slate-500")
+            }
+            style={{ width: `${Math.min(100, (prog / quest.amount) * 100)}%` }}
+          />
+        </div>
+        <span className="text-[11px] text-slate-500">
+          {prog}/{quest.amount}
+        </span>
+      </div>
+      {done && !claimed && (
+        <button
+          onClick={() => {
+            const r = actions.claimGuildQuest();
+            if (r) {
+              window.alert(
+                `Quête de guilde « ${quest.label} » : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
+              );
+            }
+          }}
+          className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+        >
+          Réclamer (+{quest.rewards.exp} exp, +{quest.rewards.ryo} ryō, +{quest.rewards.fragments} frag., +{quest.rewards.contribution} contrib.)
+        </button>
+      )}
+      {claimed && (
+        <p className="mt-2 text-xs text-emerald-400">✓ Récompense de la semaine réclamée</p>
+      )}
+    </div>
+  );
+}
+
+function AchievementsSection({ game }: { game: UseGameProgress }) {
+  const { save, actions } = game;
+  const unlocked = save.achievements.unlocked;
+  const claimed = save.achievements.claimed;
+  const unclaimed = unlocked.filter((id) => !claimed.includes(id));
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-lg font-semibold">🏆 Succès</h3>
+        <span className="text-xs text-slate-400">
+          {unlocked.length}/{ACHIEVEMENTS.length} débloqués
+          {unclaimed.length > 0 && (
+            <span className="ml-2 text-amber-300">· {unclaimed.length} à réclamer</span>
+          )}
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {ACHIEVEMENTS.map((a) => {
+          const isUnlocked = unlocked.includes(a.id);
+          const isClaimed = claimed.includes(a.id);
+          return (
+            <li
+              key={a.id}
+              className={
+                "rounded-xl p-3 ring-1 " +
+                (isUnlocked
+                  ? "bg-amber-500/10 ring-amber-500/30"
+                  : "bg-slate-800/50 opacity-70 ring-slate-700/50")
+              }
+            >
+              <p className="text-sm font-medium">
+                <span className="mr-1.5" aria-hidden="true">{a.icon}</span>
+                {a.label}
+                {isClaimed && <span className="ml-2 text-[10px] text-emerald-400">✓ réclamé</span>}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">{a.description}</p>
+              {isUnlocked && !isClaimed && (
+                <button
+                  onClick={() => {
+                    const r = actions.claimAchievementById(a.id);
+                    if (r) {
+                      window.alert(
+                        `Succès « ${a.label} » : +${r.exp} exp, +${r.ryo} ryō` +
+                          (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                          "."
+                      );
+                    }
+                  }}
+                  className="mt-2 w-full rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+                >
+                  Réclamer (+{a.rewards.exp} exp
+                  {a.rewards.ryo > 0 ? `, +${a.rewards.ryo} ryō` : ""}
+                  {a.rewards.fragments > 0 ? `, +${a.rewards.fragments} frag.` : ""})
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function GuildsSection({ game }: { game: UseGameProgress }) {
   const membership = game.save.guild;
   const joined = membership?.guildId ?? null;
@@ -566,6 +695,7 @@ function GuildsSection({ game }: { game: UseGameProgress }) {
           Votre contribution : <span className="text-amber-300">{formatNumber(membership.contribution)} points</span>.
         </p>
       )}
+      {joined && membership && <GuildQuestPanel game={game} membership={membership} />}
       <ul className="mt-3 grid gap-2 sm:grid-cols-3">
         {leaderboard(SAMPLE_GUILDS).map((g, i) => (
           <li key={g.id} className="rounded-xl bg-slate-800/50 p-3">
