@@ -60,40 +60,43 @@ function GamePage() {
   return (
     <div>
       {game.idleReport && (game.idleReport.exp > 0 || game.idleReport.ryo > 0) && (
-        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm animate-fade-in">
+        <div className="sheen mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm animate-fade-in">
           Bienvenue, {game.save.player.pseudo}. Pendant votre absence, vous avez gagné{" "}
           <span className="font-semibold text-amber-300">{game.idleReport.exp} exp</span> et{" "}
           <span className="font-semibold text-amber-300">{game.idleReport.ryo} ryō</span>.
         </div>
       )}
 
-      <nav className="mb-4 flex gap-2">
-        {(
-          [
-            ["village", "Village"],
-            ["missions", "Missions"],
-            ["hub", "Hub Ninja"],
-            ["echoppe", "Échoppe"],
-            ["classement", "Classement"],
-            ["vip", "VIP"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={
-              "rounded-lg px-4 py-2 text-sm font-medium transition-colors " +
-              (tab === id
-                ? "bg-amber-500 text-slate-950"
-                : "bg-slate-800 text-slate-300 hover:bg-slate-700")
-            }
-          >
-            {label}
+      <nav className="sticky top-[57px] z-10 -mx-4 mb-4 overflow-x-auto bg-slate-950/70 px-4 py-2 backdrop-blur">
+        <div className="mx-auto flex w-fit max-w-5xl gap-2">
+          {(
+            [
+              ["village", "Village", "🏘️"],
+              ["missions", "Missions", "⚔️"],
+              ["hub", "Hub Ninja", "🥷"],
+              ["echoppe", "Échoppe", "🏪"],
+              ["classement", "Classement", "🏆"],
+              ["vip", "VIP", "👑"],
+            ] as const
+          ).map(([id, label, icon]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              className={
+                "whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-all " +
+                (tab === id
+                  ? "bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25"
+                  : "bg-slate-800/80 text-slate-300 ring-1 ring-slate-700/60 hover:bg-slate-700")
+              }
+            >
+              <span className="mr-1.5" aria-hidden="true">{icon}</span>
+              {label}
             {id === "vip" && vip && (
               <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-emerald-400 align-middle" title="VIP actif" />
             )}
-          </button>
-        ))}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {tab === "village" && <RpgWorld game={game} />}
@@ -102,16 +105,22 @@ function GamePage() {
       {tab === "echoppe" && <Market game={game} />}
       {tab === "classement" && <LeaderboardPanel game={game} />}
       {tab === "vip" && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="text-xl font-semibold">Passe Shinobi VIP</h2>
-          <p className="mt-2 text-sm text-slate-400">
-            {VIP_PLAN.label} : {VIP_PLAN.price.toFixed(2).replace(".", ",")} €/{VIP_PLAN.interval === "month" ? "mois" : VIP_PLAN.interval}.
+        <section className="sheen overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/15 via-slate-900/80 to-fuchsia-500/10 p-6">
+          <h2 className="flex items-center gap-2 text-xl font-semibold">
+            <span aria-hidden="true">👑</span> Passe Shinobi VIP
+          </h2>
+          <p className="mt-2 text-sm text-slate-300">
+            {VIP_PLAN.label} :{" "}
+            <span className="text-lg font-bold text-amber-300">
+              {VIP_PLAN.price.toFixed(2).replace(".", ",")} €
+            </span>
+            /{VIP_PLAN.interval === "month" ? "mois" : VIP_PLAN.interval}.
           </p>
-          <ul className="mt-4 space-y-2 text-sm">
-            <li>• Coffre VIP mensuel : 1 000 pièces de marché (créditées en ryō).</li>
-            <li>• Miroir des Anciens : invocation quotidienne bonus.</li>
-            <li>• Badge VIP sur votre profil et dans votre guilde.</li>
-            <li>• +10 % de gains hors-ligne.</li>
+          <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+            <li className="rounded-lg bg-slate-900/70 p-3 ring-1 ring-slate-800">🎁 Coffre VIP mensuel : 1 000 pièces de marché (crédités en ryō).</li>
+            <li className="rounded-lg bg-slate-900/70 p-3 ring-1 ring-slate-800">🪞 Miroir des Anciens : invocation quotidienne bonus.</li>
+            <li className="rounded-lg bg-slate-900/70 p-3 ring-1 ring-slate-800">✨ Badge VIP sur votre profil et dans votre guilde.</li>
+            <li className="rounded-lg bg-slate-900/70 p-3 ring-1 ring-slate-800">🌙 +10 % de gains hors-ligne.</li>
           </ul>
           {vip && (
             <button

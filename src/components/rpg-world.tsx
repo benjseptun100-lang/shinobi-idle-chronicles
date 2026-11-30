@@ -105,7 +105,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
       {/* Bandeau d'état */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <p className="text-xs text-slate-400">Rang</p>
+          <p className="text-xs text-slate-400">🎖️ Rang</p>
           <p className="mt-1 font-semibold" style={{ color: rank.color }}>
             {rank.name}
             {upcoming && (
@@ -116,10 +116,10 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
           </p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <p className="text-xs text-slate-400">Niveau {save.player.level}</p>
+          <p className="text-xs text-slate-400">⭐ Niveau {save.player.level}</p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
             <div
-              className="h-full rounded-full bg-amber-500 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-500"
               style={{ width: `${Math.min(100, (expInfo.current / expInfo.needed) * 100)}%` }}
             />
           </div>
@@ -128,11 +128,11 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
           </p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <p className="text-xs text-slate-400">Ryō</p>
+          <p className="text-xs text-slate-400">🪙 Ryō</p>
           <p className="mt-1 font-semibold text-amber-300">{formatNumber(save.player.ryo)}</p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <p className="text-xs text-slate-400">Statistiques</p>
+          <p className="text-xs text-slate-400">💪 Statistiques</p>
           <p className="mt-1 text-xs leading-5 text-slate-300">
             FOR {stats.force} · AGI {stats.agilite} · CHA {stats.chakra} · END {stats.endurance}
           </p>
@@ -155,51 +155,103 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
               <defs>
                 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#1e1b4b" />
-                  <stop offset="0.6" stopColor="#0f172a" />
+                  <stop offset="0.55" stopColor="#111736" />
+                  <stop offset="0.8" stopColor="#0f172a" />
                   <stop offset="1" stopColor="#020617" />
                 </linearGradient>
                 <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#14532d" stopOpacity="0.55" />
                   <stop offset="1" stopColor="#052e16" stopOpacity="0.25" />
                 </linearGradient>
+                <radialGradient id="moon-halo" cx="0.5" cy="0.5" r="0.5">
+                  <stop offset="0" stopColor="#fef3c7" stopOpacity="0.55" />
+                  <stop offset="1" stopColor="#fef3c7" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="torii-g" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#ef4444" />
+                  <stop offset="1" stopColor="#991b1b" />
+                </linearGradient>
+                <radialGradient id="lantern-g" cx="0.5" cy="0.4" r="0.6">
+                  <stop offset="0" stopColor="#fde68a" />
+                  <stop offset="1" stopColor="#f59e0b" />
+                </radialGradient>
               </defs>
               <rect width="400" height="300" fill="url(#sky)" />
-              {/* Lune et étoiles */}
-              <circle cx="330" cy="52" r="22" fill="#fef3c7" fillOpacity="0.9" />
-              <circle cx="338" cy="46" r="20" fill="#0f172a" fillOpacity="0.92" />
-              <circle cx="60" cy="40" r="1.4" fill="#e2e8f0" fillOpacity="0.8" />
-              <circle cx="120" cy="28" r="1" fill="#e2e8f0" fillOpacity="0.6" />
-              <circle cx="200" cy="55" r="1.2" fill="#e2e8f0" fillOpacity="0.7" />
-              <circle cx="280" cy="24" r="1" fill="#e2e8f0" fillOpacity="0.5" />
-              <circle cx="352" cy="100" r="1.1" fill="#e2e8f0" fillOpacity="0.6" />
-              {/* Montagnes lointaines et proches */}
+              {/* Étoiles scintillantes */}
+              <g fill="#e2e8f0">
+                <circle cx="60" cy="40" r="1.4" fillOpacity="0.8" className="animate-twinkle" />
+                <circle cx="120" cy="28" r="1" fillOpacity="0.6" className="animate-twinkle" style={{ animationDelay: "0.7s" }} />
+                <circle cx="200" cy="55" r="1.2" fillOpacity="0.7" className="animate-twinkle" style={{ animationDelay: "1.4s" }} />
+                <circle cx="280" cy="24" r="1" fillOpacity="0.5" className="animate-twinkle" style={{ animationDelay: "2.1s" }} />
+                <circle cx="352" cy="100" r="1.1" fillOpacity="0.6" className="animate-twinkle" style={{ animationDelay: "1s" }} />
+                <circle cx="24" cy="80" r="1" fillOpacity="0.5" className="animate-twinkle" style={{ animationDelay: "2.6s" }} />
+                <circle cx="160" cy="16" r="0.9" fillOpacity="0.6" className="animate-twinkle" style={{ animationDelay: "0.3s" }} />
+                <circle cx="238" cy="42" r="0.8" fillOpacity="0.5" className="animate-twinkle" style={{ animationDelay: "1.9s" }} />
+              </g>
+              {/* Étoile filante */}
+              <g className="animate-drift" style={{ animationDuration: "9s" }}>
+                <line x1="0" y1="30" x2="26" y2="38" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="1.4" strokeLinecap="round" />
+              </g>
+              {/* Lune et halo */}
+              <circle cx="330" cy="52" r="34" fill="url(#moon-halo)" />
+              <circle cx="330" cy="52" r="20" fill="#fef3c7" fillOpacity="0.95" />
+              <circle cx="338" cy="46" r="18" fill="#111736" fillOpacity="0.9" />
+              {/* Nuages dérivants */}
+              <g fill="#334155" fillOpacity="0.5">
+                <g className="animate-drift" style={{ animationDuration: "34s" }}>
+                  <ellipse cx="0" cy="66" rx="34" ry="9" />
+                  <ellipse cx="22" cy="60" rx="22" ry="8" />
+                </g>
+                <g className="animate-drift" style={{ animationDuration: "47s", animationDelay: "-20s" }}>
+                  <ellipse cx="0" cy="96" rx="28" ry="7" />
+                  <ellipse cx="18" cy="91" rx="18" ry="6" />
+                </g>
+              </g>
+              {/* Montagnes lointaines avec cimes enneigées */}
               <path d="M0 150 L80 78 L160 150 Z" fill="#1e293b" />
+              <path d="M80 78 L94 96 L66 96 Z" fill="#e2e8f0" fillOpacity="0.5" />
               <path d="M120 152 L210 66 L300 152 Z" fill="#172033" />
+              <path d="M210 66 L226 86 L194 86 Z" fill="#e2e8f0" fillOpacity="0.45" />
               <path d="M240 150 L330 88 L400 150 Z" fill="#1e293b" />
+              <path d="M330 88 L342 102 L318 102 Z" fill="#e2e8f0" fillOpacity="0.5" />
               <rect y="150" width="400" height="150" fill="url(#ground)" />
               {/* Torii à l'entrée du village */}
-              <g stroke="#b91c1c" strokeWidth="5" fill="none">
+              <g stroke="url(#torii-g)" strokeWidth="5" fill="none" strokeLinecap="round">
                 <path d="M150 208 L146 176 L254 176 L250 208" />
-                <path d="M140 176 L260 176" strokeWidth="7" />
+                <path d="M140 172 L260 172" strokeWidth="7" />
                 <path d="M156 196 L244 196" />
               </g>
-              {/* Pagodes d'ambiance */}
-              <g fill="#0f172a" fillOpacity="0.9">
+              {/* Pagodes d'ambiance avec fenêtres allumées */}
+              <g fill="#0f172a" fillOpacity="0.92">
                 <path d="M300 208 L300 176 L316 168 L332 176 L332 208 Z" />
                 <path d="M304 176 L304 158 L328 158 L328 176 Z" />
                 <path d="M56 214 L56 190 L68 184 L80 190 L80 214 Z" />
               </g>
+              <g fill="#fbbf24" className="animate-glow">
+                <rect x="310" y="186" width="4" height="6" rx="1" />
+                <rect x="316" y="186" width="4" height="6" rx="1" />
+                <rect x="63" y="196" width="3.5" height="5" rx="1" />
+              </g>
               {/* Sapins */}
               <g fill="#052e16" fillOpacity="0.9">
                 <path d="M36 216 L44 192 L52 216 Z" />
+                <path d="M40 208 L44 196 L48 208 Z" fill="#0b3d20" />
                 <path d="M352 214 L360 190 L368 214 Z" />
                 <path d="M374 220 L381 202 L388 220 Z" />
               </g>
-              {/* Rivière */}
+              {/* Rivière avec reflet de lune */}
               <path
                 d="M0 246 C80 232 140 262 210 250 C280 238 340 268 400 252 L400 300 L0 300 Z"
                 fill="#0c4a6e"
                 fillOpacity="0.35"
+              />
+              <path
+                d="M300 252 C320 248 340 254 356 250"
+                fill="none"
+                stroke="#fef3c7"
+                strokeOpacity="0.35"
+                strokeWidth="2"
+                strokeLinecap="round"
               />
               {/* Chemins reliant les bâtiments */}
               <path
@@ -210,6 +262,15 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                 strokeDasharray="6 5"
               />
               <ellipse cx="200" cy="144" rx="152" ry="92" fill="none" stroke="#334155" strokeWidth="1" />
+              {/* Lanternes le long du chemin */}
+              <g>
+                <circle cx="150" cy="128" r="4.5" fill="url(#lantern-g)" className="animate-glow" />
+                <circle cx="236" cy="112" r="4.5" fill="url(#lantern-g)" className="animate-glow" style={{ animationDelay: "0.8s" }} />
+                <circle cx="286" cy="150" r="4.5" fill="url(#lantern-g)" className="animate-glow" style={{ animationDelay: "1.6s" }} />
+                <circle cx="120" cy="172" r="4.5" fill="url(#lantern-g)" className="animate-glow" style={{ animationDelay: "2.2s" }} />
+              </g>
+              {/* Brume légère */}
+              <rect x="0" y="228" width="400" height="18" fill="#cbd5e1" fillOpacity="0.05" />
             </svg>
 
             {BUILDINGS.map((b) => {
@@ -248,7 +309,9 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                   )}
                   {locked && <span className="absolute -right-1 -top-1 text-[10px]">🔒</span>}
                   {hasQuest && (
-                    <span className="absolute -right-1.5 -top-1.5 h-3 w-3 animate-ping rounded-full bg-amber-400" />
+                    <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 animate-pulse items-center justify-center rounded-full bg-amber-400 text-[10px] font-bold text-slate-950 shadow-lg shadow-amber-400/50">
+                      !
+                    </span>
                   )}
                 </button>
               );
@@ -298,7 +361,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                           <div
-                            className="h-full rounded-full bg-sky-500 transition-all duration-500"
+                            className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-500"
                             style={{
                               width: `${Math.min(
                                 100,
@@ -440,7 +503,7 @@ function QuestRow({
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-500"
               style={{ width: `${Math.min(100, (progress / quest.objective.amount) * 100)}%` }}
             />
           </div>
