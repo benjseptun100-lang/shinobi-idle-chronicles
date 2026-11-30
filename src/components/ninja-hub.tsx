@@ -52,7 +52,7 @@ function TeamSection({
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg font-semibold">Groupe actif</h3>
+        <h3 className="text-lg font-semibold">👥 Groupe actif</h3>
         <span className="text-xs text-emerald-400">
           Synergie : +{Math.round((synergy.atkMultiplier - 1) * 100)} % ATQ ·{" "}
           +{Math.round((synergy.hpMultiplier - 1) * 100)} % PV ·{" "}
@@ -193,7 +193,7 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Invocations */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <h3 className="text-lg font-semibold">Invocations</h3>
+          <h3 className="text-lg font-semibold">🎰 Invocations</h3>
           <p className="mt-1 text-xs text-slate-400">
             {formatNumber(GACHA.COST)} ryō par invocation · SSR garanti au bout de{" "}
             {GACHA.PITY_LIMIT} tirages ({save.player.pity}/{GACHA.PITY_LIMIT}).
@@ -231,7 +231,7 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
           )}
           {lastMultiPull && <MultiPullBanner game={game} key={`multi-${Date.now()}`} />}
 
-          <h4 className="mt-5 text-sm font-medium text-slate-200">Collection ({save.player.ninjas.length})</h4>
+          <h4 className="mt-5 text-sm font-medium text-slate-200">📜 Collection ({save.player.ninjas.length})</h4>
           <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {save.player.ninjas.map((id) => {
               const n = findNinja(id);
@@ -416,7 +416,7 @@ function GuildsSection({ game }: { game: UseGameProgress }) {
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="flex items-baseline justify-between">
-        <h3 className="text-lg font-semibold">Guildes</h3>
+        <h3 className="text-lg font-semibold">🏯 Guildes</h3>
         {joined && (
           <span className="text-xs text-emerald-400">
             Bonus de guilde : +{bonusTotal} % de récompenses de quêtes

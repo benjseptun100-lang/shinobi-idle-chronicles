@@ -133,9 +133,14 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                     <span className="text-[10px] text-emerald-400">↓ vulnérable</span>
                   )}
                 </p>
-                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800 ring-1 ring-rose-900/50">
                   <div
-                    className="h-full rounded-full bg-rose-500 transition-all duration-500"
+                    className={
+                      "h-full rounded-full transition-all duration-500 " +
+                      (combat.enemy.hp / combat.enemy.hpMax < 0.3
+                        ? "animate-glow bg-gradient-to-r from-rose-600 to-red-400"
+                        : "bg-gradient-to-r from-rose-500 to-orange-400")
+                    }
                     style={{ width: `${(combat.enemy.hp / combat.enemy.hpMax) * 100}%` }}
                   />
                 </div>
@@ -177,9 +182,14 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                     <span className="text-[10px] text-rose-400">↑ faiblesse élémentaire</span>
                   )}
                 </p>
-                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800 ring-1 ring-emerald-900/50">
                   <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                    className={
+                      "h-full rounded-full transition-all duration-500 " +
+                      (combat.player.hp / combat.player.hpMax < 0.3
+                        ? "animate-glow bg-gradient-to-r from-emerald-600 to-lime-400"
+                        : "bg-gradient-to-r from-emerald-500 to-green-400")
+                    }
                     style={{ width: `${(combat.player.hp / combat.player.hpMax) * 100}%` }}
                   />
                 </div>
@@ -187,9 +197,9 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                   {formatNumber(combat.player.hp)} / {formatNumber(combat.player.hpMax)} PV ·
                   ATQ {formatNumber(combat.player.atk)}
                 </p>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800 ring-1 ring-sky-900/50">
                   <div
-                    className="h-full rounded-full bg-sky-400 transition-all duration-500"
+                    className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-500"
                     style={{ width: `${(combat.player.chakra / combat.player.chakraMax) * 100}%` }}
                   />
                 </div>
@@ -210,33 +220,34 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
               onClick={() => act("attaque")}
               className="rounded-lg bg-amber-500 px-3 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
             >
-              Attaque
+              <span aria-hidden="true">⚔️ </span>Attaque
             </button>
             <button
               onClick={() => act("jutsu")}
               disabled={!combat.player.jutsu}
               className="rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
+              <span aria-hidden="true">🌀 </span>
               Jutsu{combat.player.jutsu ? ` : ${combat.player.jutsu.name}` : " (sans meneur)"}
             </button>
             <button
               onClick={() => act("concentration")}
               className="rounded-lg bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 transition-colors"
             >
-              Concentration
+              <span aria-hidden="true">🧘 </span>Concentration
             </button>
             <button
               onClick={() => act("soin")}
               disabled={combat.healUses <= 0}
               className="rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              Soin ({combat.healUses})
+              <span aria-hidden="true">💊 </span>Soin ({combat.healUses})
             </button>
             <button
               onClick={() => act("esquive")}
               className="rounded-lg bg-teal-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 transition-colors"
             >
-              Esquive (60 %)
+              <span aria-hidden="true">💨 </span>Esquive (60 %)
             </button>
             <button
               onClick={() => act("assaut")}
@@ -250,18 +261,19 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                     : "Vos partenaires frappent avec vous"
               }
             >
-              Assaut de groupe
+              <span aria-hidden="true">👥 </span>Assaut de groupe
             </button>
           </div>
         )}
 
         {/* Résultat */}
         {combat.status === "victory" && rewards && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 animate-pop">
-            <p className="font-semibold text-emerald-300">Mission accomplie !</p>
+          <div className="sheen rounded-xl border border-emerald-500/40 bg-gradient-to-r from-emerald-500/20 to-teal-500/10 p-4 animate-pop">
+            <p className="font-semibold text-emerald-300">🏆 Mission accomplie !</p>
             <p className="mt-1 text-sm text-slate-300">
-              +{formatNumber(rewards.exp)} exp · +{formatNumber(rewards.ryo)} ryō ·{" "}
-              +{rewards.fragments} fragments
+              <span aria-hidden="true">✨</span> +{formatNumber(rewards.exp)} exp ·{" "}
+              <span aria-hidden="true">🪙</span> +{formatNumber(rewards.ryo)} ryō ·{" "}
+              <span aria-hidden="true">🔷</span> +{rewards.fragments} fragments
               {rewards.firstClear && (
                 <span className="ml-2 rounded bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">
                   PREMIÈRE VICTOIRE : récompenses doublées
@@ -288,8 +300,8 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
           </div>
         )}
         {combat.status === "defeat" && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 animate-pop">
-            <p className="font-semibold text-rose-300">Mission échouée…</p>
+          <div className="sheen rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-500/20 to-red-500/10 p-4 animate-pop">
+            <p className="font-semibold text-rose-300">💥 Mission échouée…</p>
             <p className="mt-1 text-sm text-slate-300">
               Aucune récompense. Montez en niveau, améliorez votre équipe ou changez
               d'élément pour prendre l'avantage.
@@ -319,7 +331,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
           <h4 className="text-sm font-medium text-slate-200">
             Journal du combat · tour {combat.turn}
           </h4>
-          <ul className="mt-2 space-y-1 text-xs">
+          <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-1 text-xs">
             {combat.log.slice(0, 6).map((line, i) => (
               <li
                 key={`${combat.turn}-${i}`}
@@ -380,8 +392,13 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                   <p className="mt-0.5 text-xs text-slate-400">{m.description}</p>
                 </div>
                 <span
-                  className="shrink-0 text-2xl"
-                  style={{ color: ELEMENT_INFO[m.enemy.element].color }}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl ring-1"
+                  style={{
+                    color: ELEMENT_INFO[m.enemy.element].color,
+                    background: `linear-gradient(160deg, ${ELEMENT_INFO[m.enemy.element].color}2e, #0f172a)`,
+                    borderColor: `${ELEMENT_INFO[m.enemy.element].color}55`,
+                    boxShadow: `0 0 10px ${ELEMENT_INFO[m.enemy.element].color}33`,
+                  }}
                   aria-hidden="true"
                 >
                   {m.enemy.glyph}
@@ -389,8 +406,9 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
                 {m.enemy.name} · {m.enemy.element} · récompenses :{" "}
-                +{formatNumber(preview.exp)} exp, +{formatNumber(preview.ryo)} ryō,{" "}
-                +{preview.fragments} fragments
+                <span aria-hidden="true">✨</span> +{formatNumber(preview.exp)} exp,{" "}
+                <span aria-hidden="true">🪙</span> +{formatNumber(preview.ryo)} ryō,{" "}
+                <span aria-hidden="true">🔷</span> +{preview.fragments} fragments
                 {!clearedOnce && (
                   <span className="ml-1 text-amber-400">(première victoire : ×2)</span>
                 )}

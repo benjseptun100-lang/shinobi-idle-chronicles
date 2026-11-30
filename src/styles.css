@@ -39,6 +39,51 @@
   }
 }
 
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(251, 191, 36, 0.5);
+  }
+}
+
+@keyframes sheen {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-8%);
+  }
+  to {
+    transform: translateX(108%);
+  }
+}
+
 @theme {
   --animate-fade-in: fade-in 0.25s ease-out both;
 }
@@ -55,11 +100,64 @@
   animation: shake 0.3s ease-in-out;
 }
 
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+.animate-glow {
+  animation: glow-pulse 2.4s ease-in-out infinite;
+}
+
+.animate-twinkle {
+  animation: twinkle 2.8s ease-in-out infinite;
+}
+
+.animate-drift {
+  animation: drift 26s linear infinite;
+}
+
+/* Fond de page : nuit étoilée du village caché, dégradés indigo + braise ambrée. */
+body {
+  background-color: #020617;
+  background-image:
+    radial-gradient(1100px 500px at 85% -10%, rgba(99, 102, 241, 0.16), transparent 60%),
+    radial-gradient(900px 480px at -10% 110%, rgba(251, 146, 60, 0.1), transparent 55%),
+    radial-gradient(700px 420px at 50% 120%, rgba(217, 70, 239, 0.07), transparent 60%),
+    linear-gradient(180deg, #0b1026 0%, #020617 45%, #030712 100%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(251, 191, 36, 0.35);
+}
+
+/* Balayage de lumière sur les bandeaux importants. */
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  animation: sheen 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
 /* Respect des préférences d'accessibilité. */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
   .animate-pop,
-  .animate-shake {
+  .animate-shake,
+  .animate-float,
+  .animate-glow,
+  .animate-twinkle,
+  .animate-drift,
+  .sheen::after {
     animation: none;
   }
 }
