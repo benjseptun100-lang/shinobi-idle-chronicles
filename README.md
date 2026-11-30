@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 59 vérifications passent.
+> (modules purs uniquement, sans dépendance). 61 vérifications passent.
 
 ## Architecture
 
@@ -36,6 +36,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
 | `src/lib/mini-games.ts` | Règles de scoring pures des quatre mini-jeux, bonus de difficulté par niveau, records |
+| `src/lib/dailies.ts` | Quêtes quotidiennes rotatives : 3 quêtes/jour (tirage déterministe par date), progression = delta des compteurs depuis le snapshot de début de jour, réclamation unique par jour |
 | `src/lib/checkout-core.ts` | Noyau du tunnel VIP : validation des requêtes, sessions, webhooks, actions (pur et testable) |
 | `src/lib/guilds.ts` | Guildes : adhésion, contributions, bonus de guilde (1 % par membre, plafonné à 10 %), classements |
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
@@ -52,8 +53,8 @@ npm run typecheck  # tsc --noEmit
 | `src/components/ninja-portrait.tsx` | Portrait SVG de ninja par élément, cadré sans déformation, anneau de rareté |
 | `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement et vente |
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
-| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s, autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
-| `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, journal de quêtes |
+| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s, autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ et quotidiennes, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
+| `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, quêtes du jour et journal de quêtes |
 | `src/components/ninja-hub.tsx` | Profil, invocations, mini-jeux, guildes |
 | `src/components/mini-games.tsx` | Quatre mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre |
 
@@ -78,6 +79,7 @@ npm run typecheck  # tsc --noEmit
 - Personnalisation : avatar, couleur d'accent et six titres déverrouillés par niveau.
 - Classement global : score de puissance détaillé, cinq ligues, rang mondial fusionné avec les rivaux.
 - 10 quêtes PNJ, du niveau 1 au niveau 22, avec chaînes de prérequis et récompenses d'équipement.
+- 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.
 - 8 missions de combat rang D à S, du niveau 1 au niveau 30, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 5 bâtiments, 6 rangs, 4 mini-jeux avec records, 3 guildes avec classement, 8 rivaux au classement mondial.
