@@ -8,7 +8,7 @@
  */
 
 import { expForLevel, findNinja, type PlayerState } from "./game.ts";
-import { effectiveNinja } from "./ninja-progression.ts";
+import { awakeningsOf, effectiveNinja } from "./ninja-progression.ts";
 
 // ---------------------------------------------------------------------------
 // Rangs de shinobi
@@ -149,8 +149,13 @@ export function computeStats(state: PlayerState, equipped: Equipped): Stats {
   for (const id of state.team) {
     const n = findNinja(id);
     if (!n) continue;
-    // Statistiques effectives : grade (étoiles) et affinité du ninja.
-    const eff = effectiveNinja(n, state.ninjaGrades[id] ?? 1, state.ninjaAffinity[id] ?? 0);
+    // Statistiques effectives : grade (étoiles), éveil et affinité du ninja.
+    const eff = effectiveNinja(
+      n,
+      state.ninjaGrades[id] ?? 1,
+      state.ninjaAffinity[id] ?? 0,
+      awakeningsOf(state, id)
+    );
     force += Math.floor((eff.atk * eff.damageMultiplier) / 12);
     chakra += Math.floor(eff.chakraMax / 20);
     endurance += Math.floor(eff.hp / 60);

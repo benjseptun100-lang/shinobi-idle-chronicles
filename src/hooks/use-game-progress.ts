@@ -44,10 +44,15 @@ import {
 import { buyItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import {
+  AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MINI_GAME,
   AFFINITY_PER_MISSION,
   addAffinityPoints,
+  awakenNinja as awakenNinjaState,
+  awakeningsOf,
   evolveNinja as evolveNinjaState,
+  gradeOf,
+  type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
 import {
   miniGameReward,
@@ -96,6 +101,7 @@ export interface UseGameProgress {
     unequipEquipment: (slot: Slot) => void;
     setTeamOrder: (ids: string[]) => void;
     evolveNinjaById: (ninjaId: string) => boolean;
+    awakenNinjaById: (ninjaId: string) => boolean;
     setProfile: (patch: { avatar?: string; color?: string; titleId?: string | null }) => void;
     finishMiniGame: (
       gameId: MiniGameId,
@@ -113,6 +119,8 @@ export interface UseGameProgress {
   lastPull: GachaResult | null;
   /** Dernière invocation multiple, pour la bannière de résultats. */
   lastMultiPull: GachaMultiResult | null;
+  /** Dernière évolution ou éveil, pour le bandeau animé. */
+  lastEvolution: EvolutionEvent | null;
   /** Gain hors-ligne appliqué au montage, pour le bandeau d'accueil. */
   idleReport: { exp: number; ryo: number; hours: number } | null;
 }
@@ -121,6 +129,7 @@ export function useGameProgress(): UseGameProgress {
   const [save, setSave] = useState<FullSave>(() => load());
   const [lastPull, setLastPull] = useState<GachaResult | null>(null);
   const [lastMultiPull, setLastMultiPull] = useState<GachaMultiResult | null>(null);
+  const [lastEvolution, setLastEvolution] = useState<EvolutionEvent | null>(null);
   const [idleReport, setIdleReport] = useState<UseGameProgress["idleReport"]>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -346,17 +355,44 @@ export function useGameProgress(): UseGameProgress {
       setTeamOrder: (ids) =>
         setSave((s) => ({ ...s, player: setTeamState(s.player, ids) })),
       evolveNinjaById: (ninjaId) => {
-        let ok = false;
+        let event: EvolutionEvent | null = null;
         setSave((s) => {
           try {
             const player = evolveNinjaState(s.player, ninjaId);
-            ok = true;
+            event = {
+              ninjaId,
+              kind: "evolution",
+              grade: gradeOf(player, ninjaId),
+              awakenings: awakeningsOf(player, ninjaId),
+              affinityGained: AFFINITY_PER_EVOLUTION,
+            };
             return { ...s, player };
           } catch {
             return s;
           }
         });
-        return ok;
+        if (event) setLastEvolution(event);
+        return event !== null;
+      },
+      awakenNinjaById: (ninjaId) => {
+        let event: EvolutionEvent | null = null;
+        setSave((s) => {
+          try {
+            const player = awakenNinjaState(s.player, ninjaId);
+            event = {
+              ninjaId,
+              kind: "eveil",
+              grade: gradeOf(player, ninjaId),
+              awakenings: awakeningsOf(player, ninjaId),
+              affinityGained: AFFINITY_PER_EVOLUTION,
+            };
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        if (event) setLastEvolution(event);
+        return event !== null;
       },
       setProfile: (patch) =>
         setSave((s) => {
@@ -485,7 +521,7 @@ export function useGameProgress(): UseGameProgress {
     [effects.questRewardMultiplier]
   );
 
-  return { save, effects, actions, lastPull, lastMultiPull, idleReport };
+  return { save, effects, actions, lastPull, lastMultiPull, lastEvolution, idleReport };
 }
 
 export type { PlayerState, QuestProgressState };

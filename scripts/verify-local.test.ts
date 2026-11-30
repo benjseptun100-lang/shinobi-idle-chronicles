@@ -88,12 +88,18 @@ import {
   resolveTurn,
 } from "../src/lib/combat.ts";
 import {
+  AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MISSION,
   AFFINITY_RANKS,
+  MAX_AWAKENINGS,
   MAX_GRADE,
   addAffinityPoints,
   affinityBonus,
   affinityRankFor,
+  awakenMultiplier,
+  awakeningCost,
+  awakenNinja,
+  canAwaken,
   canEvolve,
   effectiveNinja,
   evolutionCost,
@@ -676,6 +682,59 @@ test("évolution : consommation de fragments et ryō, bornes respectées", () =>
   assert.throws(() => evolveNinja(state, "kaen")); // grade maximum
   assert.throws(() => evolveNinja({ ...state, fragments: 0, ryo: 0, ninjaGrades: { kaen: 1 } }, "kaen"));
   assert.throws(() => evolveNinja(state, "inexistant"));
+});
+
+test("évolution : bonus d'affinité à chaque passage de grade", () => {
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"], ryo: 100_000, fragments: 10_000 };
+  state = evolveNinja(state, "kaen");
+  assert.equal(state.ninjaGrades["kaen"], 2);
+  assert.equal(state.ninjaAffinity["kaen"], AFFINITY_PER_EVOLUTION);
+});
+
+test("éveil : grade maximum requis, coûts croissants, plafond et bonus d'affinité", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  let state = {
+    ...createDefaultState(0),
+    ninjas: ["kaen"],
+    team: ["kaen"],
+    ryo: 10_000_000,
+    fragments: 1_000_000,
+    ninjaGrades: { kaen: MAX_GRADE },
+  };
+  assert.throws(() => awakenNinja({ ...state, ninjaGrades: { kaen: 1 } }, "kaen"));
+  assert.throws(() => awakenNinja(state, "inexistant"));
+  const costs = [0, 1, 2].map((a) => awakeningCost(a));
+  for (let i = 1; i < costs.length; i++) {
+    assert.ok(costs[i].fragments > costs[i - 1].fragments);
+    assert.ok(costs[i].ryo > costs[i - 1].ryo);
+  }
+  assert.throws(() => awakeningCost(MAX_AWAKENINGS));
+  assert.ok(canAwaken(0) && !canAwaken(MAX_AWAKENINGS));
+  for (let a = 0; a < MAX_AWAKENINGS; a++) {
+    const cost = awakeningCost(a);
+    const f0 = state.fragments;
+    const r0 = state.ryo;
+    const a0 = state.ninjaAffinity["kaen"] ?? 0;
+    state = awakenNinja(state, "kaen");
+    assert.equal(state.ninjaAwakenings["kaen"], a + 1);
+    assert.equal(state.fragments, f0 - cost.fragments);
+    assert.equal(state.ryo, r0 - cost.ryo);
+    assert.equal(state.ninjaAffinity["kaen"], a0 + AFFINITY_PER_EVOLUTION);
+  }
+  assert.throws(() => awakenNinja(state, "kaen")); // éveil maximum
+  // Statistiques : +10 % par éveil au-delà du grade 5.
+  assert.ok(Math.abs(awakenMultiplier(MAX_AWAKENINGS) - 1.3) < 1e-9);
+  assert.equal(
+    effectiveNinja(kaen, MAX_GRADE, 0, MAX_AWAKENINGS).atk,
+    Math.floor(kaen.atk * (gradeMultiplier(MAX_GRADE) * awakenMultiplier(MAX_AWAKENINGS)))
+  );
+});
+
+test("migration : éveils par défaut à 0 et bornés à 3", () => {
+  const s = migrateState({ ninjas: ["kaen"], ninjaAwakenings: { kaen: 99 } }, 0);
+  assert.equal(s.ninjaAwakenings["kaen"], 3);
+  assert.equal(migrateState(null, 0).ninjaAwakenings["kaen"], undefined);
 });
 
 test("statistiques effectives : grade et affinité cumulés", () => {

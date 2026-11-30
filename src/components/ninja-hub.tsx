@@ -18,13 +18,18 @@ import { isVipActive } from "../lib/payments.ts";
 import MiniGames from "./mini-games.tsx";
 import NinjaPortrait from "./ninja-portrait.tsx";
 import {
+  MAX_AWAKENINGS,
   affinityRankFor,
+  awakeningCost,
+  awakeningsOf,
+  canAwaken,
   canEvolve,
   effectiveNinja,
   evolutionCost,
   gradeOf,
   nextAffinityRank,
   teamSynergy,
+  type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
 import {
   guildBonus,
@@ -97,6 +102,14 @@ function TeamSection({
                       <span className="text-amber-300">
                         {STARS.slice(0, gradeOf(save.player, n.id)).join("")}
                       </span>
+                      {awakeningsOf(save.player, n.id) > 0 && (
+                        <span
+                          className="ml-1 text-fuchsia-300"
+                          title={`Éveil ${awakeningsOf(save.player, n.id)}/${MAX_AWAKENINGS}`}
+                        >
+                          {"◆".repeat(awakeningsOf(save.player, n.id))}
+                        </span>
+                      )}
                     </p>
                     {slot !== 0 && (
                       <button
@@ -124,7 +137,7 @@ function TeamSection({
 }
 
 export default function NinjaHub({ game }: { game: UseGameProgress }) {
-  const { save, actions, lastPull, lastMultiPull } = game;
+  const { save, actions, lastPull, lastMultiPull, lastEvolution } = game;
   const [pseudoDraft, setPseudoDraft] = useState(save.player.pseudo);
   const avatar = save.profile.avatar;
   const vip = isVipActive(save.vip);
@@ -190,6 +203,13 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
 
       <TeamSection game={game} synergy={synergy} />
 
+      {lastEvolution && (
+        <EvolutionBanner
+          event={lastEvolution}
+          key={`${lastEvolution.ninjaId}-${lastEvolution.kind}-${lastEvolution.grade}-${lastEvolution.awakenings}`}
+        />
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Invocations */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
@@ -237,10 +257,12 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
               const n = findNinja(id);
               if (!n) return null;
               const grade = gradeOf(save.player, id);
-              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0);
+              const awakenings = awakeningsOf(save.player, id);
+              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0, awakenings);
               const rank = affinityRankFor(save.player.ninjaAffinity[id] ?? 0);
               const nextRank = nextAffinityRank(save.player.ninjaAffinity[id] ?? 0);
               const cost = canEvolve(grade) ? evolutionCost(grade) : null;
+              const awakening = !cost && canAwaken(awakenings) ? awakeningCost(awakenings) : null;
               return (
                 <li
                   key={id}
@@ -262,6 +284,14 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                       <span className="text-amber-300" title={`Grade ${grade}`}>
                         {STARS.slice(0, grade).join("")}
                       </span>
+                      {awakenings > 0 && (
+                        <span
+                          className="ml-1 text-fuchsia-300"
+                          title={`Éveil ${awakenings}/${MAX_AWAKENINGS}`}
+                        >
+                          {"◆".repeat(awakenings)}
+                        </span>
+                      )}
                     </p>
                     <p className="mt-0.5 text-slate-400">
                       {n.rarity} · {n.element} · ATQ {eff.atk} · PV {eff.hp} · {n.jutsu.name}
@@ -310,9 +340,22 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                         >
                           Évoluer ({cost.fragments} frag., {cost.ryo} ryō)
                         </button>
+                      ) : awakening ? (
+                        <button
+                          onClick={() => {
+                            if (!actions.awakenNinjaById(id)) {
+                              window.alert(
+                                `Éveil impossible : ${awakening.fragments} fragments et ${awakening.ryo} ryō requis.`
+                              );
+                            }
+                          }}
+                          className="rounded bg-fuchsia-500 px-2 py-0.5 text-[10px] font-semibold text-slate-950 hover:bg-fuchsia-400 transition-colors"
+                        >
+                          Éveiller ({awakening.fragments} frag., {awakening.ryo} ryō)
+                        </button>
                       ) : (
                         <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-500">
-                          Grade maximum
+                          Éveil maximum
                         </span>
                       )}
                     </div>
@@ -330,6 +373,33 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       </div>
 
       <GuildsSection game={game} />
+    </div>
+  );
+}
+
+function EvolutionBanner({ event }: { event: EvolutionEvent }) {
+  const n = findNinja(event.ninjaId);
+  if (!n) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-fuchsia-500/15 px-3 py-2 text-sm text-fuchsia-200 ring-1 ring-fuchsia-500/40 animate-pop">
+      <NinjaPortrait
+        ninja={n}
+        className="h-12 w-10 shrink-0"
+        frameClassName={n.rarity === "SSR" ? "ring-amber-400" : "ring-sky-400"}
+      />
+      <p>
+        {event.kind === "evolution" ? (
+          <>
+            ✨ <span className="font-semibold">{n.name}</span> passe au grade {event.grade}★
+          </>
+        ) : (
+          <>
+            🌟 <span className="font-semibold">{n.name}</span> s&apos;éveille ({event.awakenings}/
+            {MAX_AWAKENINGS})
+          </>
+        )}{" "}
+        <span className="text-xs text-fuchsia-300/80">+{event.affinityGained} affinité</span>
+      </p>
     </div>
   );
 }

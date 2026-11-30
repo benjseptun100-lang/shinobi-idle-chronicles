@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 52 vérifications passent.
+> (modules purs uniquement, sans dépendance). 55 vérifications passent.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
 | `src/lib/rpg.ts` | Rangs de shinobi, statistiques, bâtiments du village (objectifs par niveau), 10 quêtes PNJ déverrouillées par niveau et par prérequis |
 | `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 8 missions rang D à S, six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
-| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5) et évolution contre fragments et ryō, rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
+| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5) et évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5, +10 % par éveil), rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
 | `src/lib/mini-games.ts` | Règles de scoring pures des quatre mini-jeux, bonus de difficulté par niveau, records |
@@ -43,7 +43,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/balance-config.ts` | Préréglages de gacha (standard, généreux, difficile) avec validation automatique des incohérences |
 | `src/routes/api/guilds.ts` | Route serveur /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
 | `src/routes/api/leaderboard.ts` | Route serveur /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
-| `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
+| `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
 | `src/routes/api/checkout.ts` | Route serveur POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
 | `src/routes/api/webhook.ts` | Route serveur POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
 | `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, gestion des quatre emplacements |
@@ -62,14 +62,14 @@ npm run typecheck  # tsc --noEmit
 1. [x] Carte interactive du village : objectifs de bâtiments et quêtes PNJ déverrouillées par niveau ; cadrage de l'illustration corrigé (viewBox 4:3, aucune déformation).
 2. [x] Rangs, équipement et gains hors-ligne : rangs, idle et équipement livrés ; coffre VIP branché au hook.
 6. [x] Combats de missions : affinités élémentaires, 8 missions rang D à S (niveaux 1 à 30), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
-7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades et évolution des ninjas, rang d'affinité E à S, inventaire à quatre emplacements, personnalisation (avatar, couleur, titres), classement global avec ligues.
+7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades, évolution et éveil des ninjas (jusqu'à 3 éveils au-delà de 5★, bonus d'affinité à chaque évolution/éveil, bandeau animé), rang d'affinité E à S, inventaire à quatre emplacements, personnalisation (avatar, couleur, titres), classement global avec ligues.
 3. [x] Mini-jeux : quatre jeux avec records sauvegardés et animations (fade-in, pop, shake) ; respect de `prefers-reduced-motion`.
 4. [x] Marché / Échoppe : achat/vente sur quatre emplacements (arme, artefact, tenue, talisman).
 5. [x] Tunnel d'abonnement VIP : bouton d'abonnement branché à `/api/checkout` (mode démo sans clé), webhook `/api/webhook`, coffre mensuel, activation et annulation.
 
 ## Contenu de jeu
 
-- 16 ninjas (7 SSR : Kaen, Raiden, Suzume, Yuki, Akuma, Ryūji, Kaguya ; 9 SR), chacun illustré par un portrait SVG élémentaire, gradable de 1 à 5 étoiles (jusqu'à +60 % de statistiques) et lié au joueur par un rang d'affinité E à S (+2 % de dégâts par palier).
+- 16 ninjas (7 SSR : Kaen, Raiden, Suzume, Yuki, Akuma, Ryūji, Kaguya ; 9 SR), chacun illustré par un portrait SVG élémentaire, gradable de 1 à 5 étoiles (jusqu'à +60 % de statistiques), éveillable jusqu'à 3 fois au-delà du grade 5 (+10 % de statistiques par éveil, ◆) et lié au joueur par un rang d'affinité E à S (+2 % de dégâts par palier). Chaque évolution ou éveil renforce l'affinité de +25 points.
 - Invocation simple (500 ryō) et invocation x10 (4 500 ryō, -10 %) garantissant au moins un ninja SR.
 - Groupe actif de trois ninjas : le meneur prête son élément et son jutsu, les partenaires déclenchent l'assaut de groupe, et les éléments distincts offrent une synergie d'attaque.
 - Six options de combat : attaque, jutsu, concentration (chakra et garde), sutra de soin (2 par combat), esquive (60 %), assaut de groupe (1 par combat).

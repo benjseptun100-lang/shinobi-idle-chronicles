@@ -13,6 +13,8 @@ import type { Ninja, PlayerState } from "./game.ts";
 // ---------------------------------------------------------------------------
 
 export const MAX_GRADE = 5;
+/** Nombre d'éveils possibles au-delà du grade maximum. */
+export const MAX_AWAKENINGS = 3;
 
 export interface EvolutionCost {
   fragments: number;
@@ -32,6 +34,26 @@ export function evolutionCost(grade: number): EvolutionCost {
 
 export function canEvolve(grade: number): boolean {
   return grade >= 1 && grade < MAX_GRADE;
+}
+
+/** Coût d'un éveil (grade maximum requis), croissant avec le rang d'éveil. */
+export function awakeningCost(awakenings: number): EvolutionCost {
+  if (awakenings < 0 || awakenings >= MAX_AWAKENINGS) {
+    throw new Error(`Éveil impossible au rang ${awakenings}.`);
+  }
+  return {
+    fragments: 300 * (awakenings + 1),
+    ryo: 20_000 * (awakenings + 1) * (awakenings + 1),
+  };
+}
+
+export function canAwaken(awakenings: number): boolean {
+  return awakenings >= 0 && awakenings < MAX_AWAKENINGS;
+}
+
+/** Multiplicateur de statistiques par éveil : +10 % par éveil. */
+export function awakenMultiplier(awakenings: number): number {
+  return 1 + 0.1 * Math.max(0, Math.min(MAX_AWAKENINGS, awakenings));
 }
 
 /** Multiplicateur de statistiques par grade : +15 % par étoile au-delà de 1. */
@@ -79,6 +101,17 @@ export function affinityBonus(points: number): number {
 export const AFFINITY_PER_MISSION = 40;
 /** Gain d'affinité pour le ninja de tête après un mini-jeu réussi. */
 export const AFFINITY_PER_MINI_GAME = 10;
+/** Gain d'affinité avec le ninja à chaque évolution ou éveil. */
+export const AFFINITY_PER_EVOLUTION = 25;
+
+/** Événement d'évolution/éveil consommé par l'interface pour le bandeau. */
+export interface EvolutionEvent {
+  ninjaId: string;
+  kind: "evolution" | "eveil";
+  grade: number;
+  awakenings: number;
+  affinityGained: number;
+}
 
 // ---------------------------------------------------------------------------
 // Statistiques effectives : grade et affinité appliqués
@@ -99,9 +132,10 @@ export interface EffectiveNinja {
 export function effectiveNinja(
   ninja: Ninja,
   grade = 1,
-  affinityPoints = 0
+  affinityPoints = 0,
+  awakenings = 0
 ): EffectiveNinja {
-  const g = gradeMultiplier(grade);
+  const g = gradeMultiplier(grade) * awakenMultiplier(awakenings);
   return {
     atk: Math.floor(ninja.atk * g),
     hp: Math.floor(ninja.hp * g),
@@ -150,9 +184,15 @@ export function affinityOf(state: PlayerState, ninjaId: string): number {
   return Math.max(0, state.ninjaAffinity[ninjaId] ?? 0);
 }
 
+/** Rang d'éveil d'un ninja possédé (0 par défaut). */
+export function awakeningsOf(state: PlayerState, ninjaId: string): number {
+  return Math.max(0, Math.min(MAX_AWAKENINGS, state.ninjaAwakenings[ninjaId] ?? 0));
+}
+
 /**
  * Fait évoluer un ninja possédé : consomme fragments et ryō, incrémente
- * le grade. Pur : retourne un nouvel état ou lève une erreur explicite.
+ * le grade et renforce l'affinité. Pur : retourne un nouvel état ou lève
+ * une erreur explicite.
  */
 export function evolveNinja(state: PlayerState, ninjaId: string): PlayerState {
   if (!state.ninjas.includes(ninjaId)) {
@@ -169,12 +209,46 @@ export function evolveNinja(state: PlayerState, ninjaId: string): PlayerState {
   if (state.ryo < cost.ryo) {
     throw new Error(`Ryō insuffisants : ${cost.ryo} requis.`);
   }
-  return {
+  const evolved: PlayerState = {
     ...state,
     fragments: state.fragments - cost.fragments,
     ryo: state.ryo - cost.ryo,
     ninjaGrades: { ...state.ninjaGrades, [ninjaId]: grade + 1 },
   };
+  // Le lien avec le ninja se renforce à chaque évolution.
+  return addAffinityPoints(evolved, ninjaId, AFFINITY_PER_EVOLUTION);
+}
+
+/**
+ * Éveille un ninja au grade maximum : consomme fragments et ryō,
+ * incrémente le rang d'éveil et renforce l'affinité. Pur : retourne un
+ * nouvel état ou lève une erreur explicite.
+ */
+export function awakenNinja(state: PlayerState, ninjaId: string): PlayerState {
+  if (!state.ninjas.includes(ninjaId)) {
+    throw new Error("Ninja non possédé.");
+  }
+  if (gradeOf(state, ninjaId) < MAX_GRADE) {
+    throw new Error("Éveil réservé aux ninjas au grade maximum.");
+  }
+  const awakenings = awakeningsOf(state, ninjaId);
+  if (!canAwaken(awakenings)) {
+    throw new Error("Rang d'éveil maximum atteint.");
+  }
+  const cost = awakeningCost(awakenings);
+  if (state.fragments < cost.fragments) {
+    throw new Error(`Fragments insuffisants : ${cost.fragments} requis.`);
+  }
+  if (state.ryo < cost.ryo) {
+    throw new Error(`Ryō insuffisants : ${cost.ryo} requis.`);
+  }
+  const awakened: PlayerState = {
+    ...state,
+    fragments: state.fragments - cost.fragments,
+    ryo: state.ryo - cost.ryo,
+    ninjaAwakenings: { ...state.ninjaAwakenings, [ninjaId]: awakenings + 1 },
+  };
+  return addAffinityPoints(awakened, ninjaId, AFFINITY_PER_EVOLUTION);
 }
 
 /** Crédite des points d'affinité à un ninja possédé (plafonnés positifs). */

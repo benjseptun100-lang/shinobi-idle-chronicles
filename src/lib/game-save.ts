@@ -33,6 +33,7 @@ export const playerStateSchema = z.object({
   team: z.array(z.string()).max(3),
   ninjaGrades: z.record(z.string(), z.number().int().min(1).max(5)),
   ninjaAffinity: z.record(z.string(), z.number().int().min(0)),
+  ninjaAwakenings: z.record(z.string(), z.number().int().min(0).max(3)),
   lastSeenAt: z.number().int().min(0),
 });
 

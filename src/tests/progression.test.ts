@@ -5,14 +5,21 @@ import {
   setTeam,
 } from "../lib/game.ts";
 import {
+  AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MISSION,
+  MAX_AWAKENINGS,
   MAX_GRADE,
   addAffinityPoints,
   affinityRankFor,
+  awakenMultiplier,
+  awakeningCost,
+  awakenNinja,
+  canAwaken,
   canEvolve,
   effectiveNinja,
   evolutionCost,
   evolveNinja,
+  gradeMultiplier,
   teamSynergy,
 } from "../lib/ninja-progression.ts";
 import {
@@ -57,6 +64,65 @@ describe("grades et évolution", () => {
     state = addAffinityPoints(state, "kaen", AFFINITY_PER_MISSION * 2);
     expect(affinityRankFor(state.ninjaAffinity["kaen"]).id).toBe("E");
     expect(addAffinityPoints(state, "raiden", 100).ninjaAffinity["raiden"]).toBeUndefined();
+  });
+
+  it("récompense chaque évolution en affinité", () => {
+    let state = {
+      ...createDefaultState(0),
+      ninjas: ["kaen"],
+      ryo: 100_000,
+      fragments: 10_000,
+    };
+    state = evolveNinja(state, "kaen");
+    expect(state.ninjaGrades["kaen"]).toBe(2);
+    expect(state.ninjaAffinity["kaen"]).toBe(AFFINITY_PER_EVOLUTION);
+  });
+});
+
+describe("éveil au-delà du grade maximum", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+
+  it("exige le grade maximum et consomme fragments et ryō", () => {
+    const base = {
+      ...createDefaultState(0),
+      ninjas: ["kaen"],
+      team: ["kaen"],
+      ryo: 1_000_000,
+      fragments: 100_000,
+      ninjaGrades: { kaen: MAX_GRADE },
+    };
+    expect(() =>
+      awakenNinja({ ...base, ninjaGrades: { kaen: MAX_GRADE - 1 } }, "kaen")
+    ).toThrow();
+    expect(() => awakenNinja(base, "inexistant")).toThrow();
+    const cost = awakeningCost(0);
+    const next = awakenNinja(base, "kaen");
+    expect(next.ninjaAwakenings["kaen"]).toBe(1);
+    expect(next.fragments).toBe(base.fragments - cost.fragments);
+    expect(next.ryo).toBe(base.ryo - cost.ryo);
+    expect(next.ninjaAffinity["kaen"]).toBe(AFFINITY_PER_EVOLUTION);
+    expect(canAwaken(0)).toBe(true);
+    expect(canAwaken(MAX_AWAKENINGS)).toBe(false);
+    expect(() => awakeningCost(MAX_AWAKENINGS)).toThrow();
+  });
+
+  it("plafonne à trois éveils et booste les statistiques de +10 % par éveil", () => {
+    expect(awakenMultiplier(0)).toBe(1);
+    expect(awakenMultiplier(MAX_AWAKENINGS)).toBeCloseTo(1.3);
+    const g = gradeMultiplier(MAX_GRADE) * awakenMultiplier(MAX_AWAKENINGS);
+    expect(effectiveNinja(kaen, MAX_GRADE, 0, MAX_AWAKENINGS).atk).toBe(
+      Math.floor(kaen.atk * g)
+    );
+    const maxed = {
+      ...createDefaultState(0),
+      ninjas: ["kaen"],
+      ryo: 10_000_000,
+      fragments: 1_000_000,
+      ninjaGrades: { kaen: MAX_GRADE },
+      ninjaAwakenings: { kaen: MAX_AWAKENINGS },
+    };
+    expect(() => awakenNinja(maxed, "kaen")).toThrow();
   });
 });
 

@@ -48,6 +48,8 @@ export interface PlayerState {
   ninjaGrades: Record<string, number>;
   /** Points d'affinité cumulés par ninja possédé. */
   ninjaAffinity: Record<string, number>;
+  /** Rang d'éveil (0 à 3) par ninja possédé, au-delà du grade 5. */
+  ninjaAwakenings: Record<string, number>;
   /** Horodatage du dernier gain hors-ligne enregistré (ms epoch). */
   lastSeenAt: number;
 }
@@ -301,6 +303,7 @@ export function createDefaultState(now = Date.now()): PlayerState {
     team: [],
     ninjaGrades: {},
     ninjaAffinity: {},
+    ninjaAwakenings: {},
     lastSeenAt: now,
   };
 }
@@ -348,6 +351,16 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     ninjaAffinity[id] =
       typeof a === "number" && Number.isFinite(a) ? Math.max(0, Math.floor(a)) : 0;
   }
+  // Éveils : uniquement les ninjas possédés, rangs bornés 0..3.
+  const rawAwakenings = (r.ninjaAwakenings ?? {}) as Record<string, unknown>;
+  const ninjaAwakenings: Record<string, number> = {};
+  for (const id of ninjas) {
+    const a = rawAwakenings[id];
+    ninjaAwakenings[id] =
+      typeof a === "number" && Number.isFinite(a)
+        ? Math.max(0, Math.min(3, Math.floor(a)))
+        : 0;
+  }
 
   return {
     version: SAVE_VERSION,
@@ -362,6 +375,7 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     team: [...new Set(team)].filter((id) => ninjas.includes(id)).slice(0, 3),
     ninjaGrades,
     ninjaAffinity,
+    ninjaAwakenings,
     lastSeenAt: num(r.lastSeenAt, now),
   };
 }
@@ -456,14 +470,17 @@ function addPulledNinja(state: PlayerState, ninja: Ninja): PlayerState {
   // Les nouveaux ninjas rejoignent l'équipe si elle n'est pas pleine.
   const team =
     isNew && state.team.length < 3 ? [...state.team, ninja.id] : state.team;
-  // Un nouveau ninja démarre au grade 1 avec zéro point d'affinité.
+  // Un nouveau ninja démarre au grade 1, éveil 0, zéro point d'affinité.
   const ninjaGrades = isNew
     ? { ...state.ninjaGrades, [ninja.id]: 1 }
     : state.ninjaGrades;
   const ninjaAffinity = isNew
     ? { ...state.ninjaAffinity, [ninja.id]: 0 }
     : state.ninjaAffinity;
-  return { ...state, ninjas, team, ninjaGrades, ninjaAffinity };
+  const ninjaAwakenings = isNew
+    ? { ...state.ninjaAwakenings, [ninja.id]: 0 }
+    : state.ninjaAwakenings;
+  return { ...state, ninjas, team, ninjaGrades, ninjaAffinity, ninjaAwakenings };
 }
 
 /**
