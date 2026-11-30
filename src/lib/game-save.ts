@@ -34,6 +34,8 @@ export const playerStateSchema = z.object({
   ninjaGrades: z.record(z.string(), z.number().int().min(1).max(5)),
   ninjaAffinity: z.record(z.string(), z.number().int().min(0)),
   ninjaAwakenings: z.record(z.string(), z.number().int().min(0).max(3)),
+  ninjaLevels: z.record(z.string(), z.number().int().min(1).max(30)),
+  ninjaExp: z.record(z.string(), z.number().int().min(0)),
   lastSeenAt: z.number().int().min(0),
 });
 
@@ -56,6 +58,7 @@ export const equipmentStateSchema = z.object({
     tenue: z.string().nullable(),
     talisman: z.string().nullable(),
   }),
+  levels: z.record(z.string(), z.number().int().min(0).max(5)),
 });
 
 export const profileSchema = z.object({
@@ -124,6 +127,7 @@ export interface FullSave {
   equipment: {
     owned: string[];
     equipped: { arme: string | null; artefact: string | null; tenue: string | null; talisman: string | null };
+    levels: Record<string, number>;
   };
   vip: VipState;
   /** Personnalisation du profil. */
@@ -145,7 +149,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     player: migrateState(null, now),
     quests: createQuestProgress(),
     buildings: { levels: {}, expInvested: {} },
-    equipment: { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null } },
+    equipment: { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null }, levels: {} },
     vip: { active: false, since: null, lastChestAt: null },
     miniGames: {},
     profile: { avatar: "\u{1F977}", color: "#fbbf24", titleId: null },
@@ -223,6 +227,13 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   const equippedRaw = (equipRaw.equipped ?? {}) as Record<string, unknown>;
   const slotOf = (v: unknown): string | null =>
     typeof v === "string" ? v : null;
+  const levelsRaw = (equipRaw.levels ?? {}) as Record<string, unknown>;
+  const levels: Record<string, number> = {};
+  for (const [k, v] of Object.entries(levelsRaw)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      levels[k] = Math.max(0, Math.min(5, Math.floor(v)));
+    }
+  }
   const equipment = {
     owned: Array.isArray(equipRaw.owned)
       ? equipRaw.owned.filter((x): x is string => typeof x === "string")
@@ -233,6 +244,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       tenue: slotOf(equippedRaw.tenue),
       talisman: slotOf(equippedRaw.talisman),
     },
+    levels,
   };
 
   const vipRaw = (candidate.vip ?? {}) as Record<string, unknown>;

@@ -41,7 +41,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const rank = rankForLevel(save.player.level);
   const upcoming = nextRank(save.player.level);
   const expInfo = expToNextLevel(save.player);
-  const stats = computeStats(save.player, save.equipment.equipped);
+  const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
   const building = selected ? findBuilding(selected) : null;
 
   const questsByBuilding = useMemo(() => {

@@ -34,7 +34,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
   const [rewards, setRewards] = useState<MissionRewards | null>(null);
   const [shake, setShake] = useState(0);
 
-  const stats: Stats = computeStats(save.player, save.equipment.equipped);
+  const stats: Stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
   const lead = save.player.team.length > 0 ? findNinja(save.player.team[0]) : undefined;
   const synergy = teamSynergy(save.player.team, NINJAS);
 

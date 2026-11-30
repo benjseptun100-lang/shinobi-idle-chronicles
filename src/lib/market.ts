@@ -8,7 +8,7 @@
  */
 
 import { addRyo, type PlayerState } from "./game.ts";
-import { EQUIPMENT, type Equipment, type Equipped } from "./rpg.ts";
+import { EQUIPMENT, MAX_ITEM_LEVEL, type Equipment, type Equipped } from "./rpg.ts";
 
 /** La vente restitue 50 % du prix d'achat. */
 export const SELL_RATE = 0.5;
@@ -16,6 +16,49 @@ export const SELL_RATE = 0.5;
 export interface OwnedEquipment {
   owned: string[];
   equipped: Equipped;
+  /** Niveau d'amélioration (0..MAX_ITEM_LEVEL) par article possédé. */
+  levels: Record<string, number>;
+}
+
+/** Coût d'amélioration d'un article : croissant avec le niveau et la rareté. */
+export function enhanceCost(level: number, rarity: Equipment["rarity"]): number {
+  const base = 250 * (level + 1);
+  return base * (rarity === "epique" ? 3 : rarity === "rare" ? 2 : 1);
+}
+
+export interface EnhanceResult {
+  player: PlayerState;
+  equipment: OwnedEquipment;
+}
+
+/**
+ * Améliore un article possédé : consomme des ryō et monte le niveau
+ * (jusqu'à `MAX_ITEM_LEVEL`, +10 % de bonus par niveau dans `computeStats`).
+ */
+export function enhanceItem(
+  player: PlayerState,
+  equipment: OwnedEquipment,
+  itemId: string
+): EnhanceResult {
+  const item = findItem(itemId);
+  if (!equipment.owned.includes(itemId)) {
+    throw new Error("Article non possédé.");
+  }
+  const level = Math.max(0, Math.min(MAX_ITEM_LEVEL, equipment.levels[itemId] ?? 0));
+  if (level >= MAX_ITEM_LEVEL) {
+    throw new Error("Niveau d'amélioration maximum atteint.");
+  }
+  const cost = enhanceCost(level, item.rarity);
+  if (player.ryo < cost) {
+    throw new Error(`Ryō insuffisants : ${cost} requis.`);
+  }
+  return {
+    player: addRyo(player, -cost),
+    equipment: {
+      ...equipment,
+      levels: { ...equipment.levels, [itemId]: level + 1 },
+    },
+  };
 }
 
 export function sellPrice(item: Equipment): number {
@@ -61,6 +104,7 @@ export function buyItem(
   const nextEquip: OwnedEquipment = {
     owned: [...equipment.owned, itemId],
     equipped: equipment.equipped,
+    levels: { ...equipment.levels, [itemId]: 0 },
   };
   // Équipe automatiquement si l'emplacement est vide.
   if (nextEquip.equipped[item.slot] === null) {
@@ -118,9 +162,15 @@ export function sellItem(
     throw new Error("Déséquipez l'article avant de le vendre.");
   }
   const gained = sellPrice(item);
+  const levels = { ...equipment.levels };
+  delete levels[itemId];
   return {
     player: addRyo(player, gained),
-    equipment: { owned: equipment.owned.filter((id) => id !== itemId), equipped: equipment.equipped },
+    equipment: {
+      owned: equipment.owned.filter((id) => id !== itemId),
+      equipped: equipment.equipped,
+      levels,
+    },
     gained,
   };
 }

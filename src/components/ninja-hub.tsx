@@ -8,6 +8,7 @@ import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import {
   GACHA,
   NINJAS,
+  featuredSSR,
   findNinja,
   multiPullCost,
   type Ninja,
@@ -19,6 +20,7 @@ import MiniGames from "./mini-games.tsx";
 import NinjaPortrait from "./ninja-portrait.tsx";
 import {
   MAX_AWAKENINGS,
+  MAX_NINJA_LEVEL,
   affinityRankFor,
   awakeningCost,
   awakeningsOf,
@@ -26,8 +28,11 @@ import {
   canEvolve,
   effectiveNinja,
   evolutionCost,
+  expForNinjaLevel,
   gradeOf,
   nextAffinityRank,
+  ninjaExpOf,
+  ninjaLevelOf,
   teamSynergy,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
@@ -110,6 +115,9 @@ function TeamSection({
                           {"◆".repeat(awakeningsOf(save.player, n.id))}
                         </span>
                       )}
+                      <span className="ml-1 text-[10px] font-semibold text-sky-300">
+                        Nv {ninjaLevelOf(save.player, n.id)}
+                      </span>
                     </p>
                     {slot !== 0 && (
                       <button
@@ -143,6 +151,7 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
   const vip = isVipActive(save.vip);
   const title = save.profile.titleId ? findTitle(save.profile.titleId) : null;
   const synergy = teamSynergy(save.player.team, NINJAS);
+  const featured = featuredSSR();
 
   return (
     <div className="space-y-4">
@@ -218,6 +227,49 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
             {formatNumber(GACHA.COST)} ryō par invocation · SSR garanti au bout de{" "}
             {GACHA.PITY_LIMIT} tirages ({save.player.pity}/{GACHA.PITY_LIMIT}).
           </p>
+
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-fuchsia-500/30 bg-gradient-to-r from-fuchsia-500/15 to-slate-900/60 p-3">
+            <NinjaPortrait
+              ninja={featured}
+              className="h-16 w-13 shrink-0"
+              frameClassName="ring-fuchsia-400"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-fuchsia-300">
+                Bannière à taux up · SSR en vedette
+              </p>
+              <p className="truncate text-sm font-semibold">
+                {featured.name} <span className="text-xs font-normal text-slate-400">({featured.title})</span>
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {Math.round(GACHA.BANNER_SSR_RATE * 100)} % de SSR · la pitié {GACHA.PITY_LIMIT} garantit {featured.name} · doublons = fragments
+              </p>
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              onClick={() => {
+                if (!actions.pullBanner()) {
+                  window.alert(`Il vous faut ${formatNumber(GACHA.COST)} ryō pour invoquer sur la bannière.`);
+                }
+              }}
+              className="rounded-lg bg-fuchsia-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-fuchsia-500 transition-colors"
+            >
+              Bannière ({formatNumber(GACHA.COST)} ryō)
+            </button>
+            <button
+              onClick={() => {
+                if (!actions.pullMultiBanner()) {
+                  window.alert(
+                    `Il vous faut ${formatNumber(multiPullCost())} ryō pour la bannière x${GACHA.MULTI_PULL_SIZE}.`
+                  );
+                }
+              }}
+              className="rounded-lg bg-fuchsia-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-fuchsia-600 transition-colors"
+            >
+              Bannière x{GACHA.MULTI_PULL_SIZE} ({formatNumber(multiPullCost())} ryō)
+            </button>
+          </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               onClick={() => {
@@ -258,7 +310,9 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
               if (!n) return null;
               const grade = gradeOf(save.player, id);
               const awakenings = awakeningsOf(save.player, id);
-              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0, awakenings);
+              const level = ninjaLevelOf(save.player, id);
+              const nExp = ninjaExpOf(save.player, id);
+              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0, awakenings, level);
               const rank = affinityRankFor(save.player.ninjaAffinity[id] ?? 0);
               const nextRank = nextAffinityRank(save.player.ninjaAffinity[id] ?? 0);
               const cost = canEvolve(grade) ? evolutionCost(grade) : null;
@@ -292,10 +346,24 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                           {"◆".repeat(awakenings)}
                         </span>
                       )}
+                      <span className="ml-1 rounded bg-sky-500/20 px-1 text-[10px] font-semibold text-sky-300">
+                        Nv {level}
+                      </span>
                     </p>
                     <p className="mt-0.5 text-slate-400">
                       {n.rarity} · {n.element} · ATQ {eff.atk} · PV {eff.hp} · {n.jutsu.name}
                     </p>
+                    {level < MAX_NINJA_LEVEL && (
+                      <div
+                        className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800"
+                        title={`Exp de ${n.name} : ${nExp}/${expForNinjaLevel(level)}`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-500"
+                          style={{ width: `${Math.min(100, (nExp / expForNinjaLevel(level)) * 100)}%` }}
+                        />
+                      </div>
+                    )}
                     <p className="mt-0.5 text-[11px]" style={{ color: rank.color }}>
                       Affinité {rank.id}
                       {nextRank && <span className="text-slate-500"> · {save.player.ninjaAffinity[id] ?? 0}/{nextRank.min} pts</span>}

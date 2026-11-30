@@ -8,7 +8,7 @@
  */
 
 import { expForLevel, findNinja, type PlayerState } from "./game.ts";
-import { awakeningsOf, effectiveNinja } from "./ninja-progression.ts";
+import { awakeningsOf, effectiveNinja, ninjaLevelOf } from "./ninja-progression.ts";
 
 // ---------------------------------------------------------------------------
 // Rangs de shinobi
@@ -104,22 +104,70 @@ export interface Equipment {
   bonuses: Partial<Stats>;
   /** Prix en ryō à l'échoppe (route 4). */
   price: number;
+  /** Ensemble thématique : 2 pièces équipées activent le bonus de set. */
+  set?: string;
+}
+
+/** Niveau maximal d'amélioration d'un article (niveaux payants en ryō). */
+export const MAX_ITEM_LEVEL = 5;
+
+/** Bonus de set : activé quand toutes les pièces du set sont équipées. */
+export const SET_BONUSES: Record<string, { label: string; bonuses: Partial<Stats> }> = {
+  givre: { label: "Ensemble Givre", bonuses: { agilite: 12 } },
+  roc: { label: "Ensemble Roc", bonuses: { endurance: 20 } },
+  legende: { label: "Ensemble Légende", bonuses: { force: 15, chakra: 15 } },
+  onde: { label: "Ensemble Onde", bonuses: { chakra: 10, agilite: 8 } },
+};
+
+export interface SetProgress {
+  setId: string;
+  label: string;
+  /** Pièces du set actuellement équipées. */
+  pieces: number;
+  /** Pièces du set présentes dans le catalogue. */
+  total: number;
+  active: boolean;
+  bonuses: Partial<Stats>;
+}
+
+/** Progression des ensembles d'équipement actuellement équipés. */
+export function setProgress(equipped: Equipped): SetProgress[] {
+  const equippedItems = SLOTS.map((s) => equipped[s]).filter(
+    (id): id is string => id !== null
+  );
+  const result: SetProgress[] = [];
+  for (const [setId, def] of Object.entries(SET_BONUSES)) {
+    const pieces = equippedItems.filter(
+      (id) => EQUIPMENT.find((e) => e.id === id)?.set === setId
+    ).length;
+    const total = EQUIPMENT.filter((e) => e.set === setId).length;
+    if (total === 0) continue;
+    result.push({
+      setId,
+      label: def.label,
+      pieces,
+      total,
+      active: pieces >= total,
+      bonuses: def.bonuses,
+    });
+  }
+  return result.filter((s) => s.pieces > 0);
 }
 
 export const EQUIPMENT: Equipment[] = [
   { id: "kunai", name: "Kunai trempé", slot: "arme", rarity: "commun", bonuses: { force: 6 }, price: 120 },
   { id: "shuriken-fete", name: "Shuriken de fête", slot: "arme", rarity: "commun", bonuses: { agilite: 8 }, price: 150 },
-  { id: "katana-brume", name: "Katana de Brume", slot: "arme", rarity: "rare", bonuses: { force: 18, agilite: 6 }, price: 620 },
-  { id: "collier-onde", name: "Collier d'Onde", slot: "artefact", rarity: "rare", bonuses: { chakra: 25, endurance: 12 }, price: 580 },
-  { id: "miroir-anciens", name: "Miroir des Anciens", slot: "artefact", rarity: "epique", bonuses: { force: 20, chakra: 40 }, price: 0 }, // VIP uniquement
-  { id: "sceau-pierre", name: "Sceau de Pierre", slot: "artefact", rarity: "epique", bonuses: { endurance: 30, force: 12 }, price: 1400 },
-  { id: "foulard-givre", name: "Foulard de Givre", slot: "artefact", rarity: "epique", bonuses: { agilite: 20, chakra: 22 }, price: 1800 },
+  { id: "katana-brume", name: "Katana de Brume", slot: "arme", rarity: "rare", bonuses: { force: 18, agilite: 6 }, price: 620, set: "givre" },
+  { id: "collier-onde", name: "Collier d'Onde", slot: "artefact", rarity: "rare", bonuses: { chakra: 25, endurance: 12 }, price: 580, set: "onde" },
+  { id: "miroir-anciens", name: "Miroir des Anciens", slot: "artefact", rarity: "epique", bonuses: { force: 20, chakra: 40 }, price: 0, set: "legende" }, // VIP uniquement
+  { id: "sceau-pierre", name: "Sceau de Pierre", slot: "artefact", rarity: "epique", bonuses: { endurance: 30, force: 12 }, price: 1400, set: "roc" },
+  { id: "foulard-givre", name: "Foulard de Givre", slot: "artefact", rarity: "epique", bonuses: { agilite: 20, chakra: 22 }, price: 1800, set: "givre" },
   { id: "kimono-aube", name: "Kimono de l'Aube", slot: "tenue", rarity: "commun", bonuses: { endurance: 10, chakra: 6 }, price: 300 },
-  { id: "armure-plaques", name: "Armure de Plaques", slot: "tenue", rarity: "rare", bonuses: { endurance: 24, force: 6 }, price: 950 },
+  { id: "armure-plaques", name: "Armure de Plaques", slot: "tenue", rarity: "rare", bonuses: { endurance: 24, force: 6 }, price: 950, set: "roc" },
   { id: "manteau-nuit", name: "Manteau de Nuit", slot: "tenue", rarity: "epique", bonuses: { agilite: 18, endurance: 14, chakra: 10 }, price: 2100 },
-  { id: "omamori-renard", name: "Omamori du Renard", slot: "talisman", rarity: "commun", bonuses: { agilite: 10, chakra: 8 }, price: 350 },
+  { id: "omamori-renard", name: "Omamori du Renard", slot: "talisman", rarity: "commun", bonuses: { agilite: 10, chakra: 8 }, price: 350, set: "onde" },
   { id: "sceau-tonnerre", name: "Sceau du Tonnerre", slot: "talisman", rarity: "rare", bonuses: { force: 16, chakra: 12 }, price: 1100 },
-  { id: "talisman-kage", name: "Talisman du Kage", slot: "talisman", rarity: "epique", bonuses: { force: 18, agilite: 12, endurance: 12, chakra: 20 }, price: 2600 },
+  { id: "talisman-kage", name: "Talisman du Kage", slot: "talisman", rarity: "epique", bonuses: { force: 18, agilite: 12, endurance: 12, chakra: 20 }, price: 2600, set: "legende" },
 ];
 
 export interface Equipped {
@@ -137,7 +185,11 @@ export function emptyEquipped(): Equipped {
  * Statistiques du joueur : base issue du niveau, bonus de rang,
  * bonus de l'équipe de ninjas et bonus d'équipement.
  */
-export function computeStats(state: PlayerState, equipped: Equipped): Stats {
+export function computeStats(
+  state: PlayerState,
+  equipped: Equipped,
+  itemLevels: Record<string, number> = {}
+): Stats {
   const rank = rankForLevel(state.level);
   const scale = (1 + state.level * 0.05) * (1 + rank.atkBonus / 100);
 
@@ -149,12 +201,13 @@ export function computeStats(state: PlayerState, equipped: Equipped): Stats {
   for (const id of state.team) {
     const n = findNinja(id);
     if (!n) continue;
-    // Statistiques effectives : grade (étoiles), éveil et affinité du ninja.
+    // Statistiques effectives : grade (étoiles), éveil, niveau et affinité.
     const eff = effectiveNinja(
       n,
       state.ninjaGrades[id] ?? 1,
       state.ninjaAffinity[id] ?? 0,
-      awakeningsOf(state, id)
+      awakeningsOf(state, id),
+      ninjaLevelOf(state, id)
     );
     force += Math.floor((eff.atk * eff.damageMultiplier) / 12);
     chakra += Math.floor(eff.chakraMax / 20);
@@ -167,10 +220,22 @@ export function computeStats(state: PlayerState, equipped: Equipped): Stats {
     if (!itemId) continue;
     const item = EQUIPMENT.find((e) => e.id === itemId);
     if (!item) continue;
-    force += item.bonuses.force ?? 0;
-    agilite += item.bonuses.agilite ?? 0;
-    chakra += item.bonuses.chakra ?? 0;
-    endurance += item.bonuses.endurance ?? 0;
+    // Niveau d'amélioration : +10 % des bonus de l'article par niveau.
+    const lv = Math.max(0, Math.min(MAX_ITEM_LEVEL, itemLevels[itemId] ?? 0));
+    const mult = 1 + 0.1 * lv;
+    force += Math.floor((item.bonuses.force ?? 0) * mult);
+    agilite += Math.floor((item.bonuses.agilite ?? 0) * mult);
+    chakra += Math.floor((item.bonuses.chakra ?? 0) * mult);
+    endurance += Math.floor((item.bonuses.endurance ?? 0) * mult);
+  }
+
+  // Bonus de set : toutes les pièces d'un ensemble équipées.
+  for (const sp of setProgress(equipped)) {
+    if (!sp.active) continue;
+    force += sp.bonuses.force ?? 0;
+    agilite += sp.bonuses.agilite ?? 0;
+    chakra += sp.bonuses.chakra ?? 0;
+    endurance += sp.bonuses.endurance ?? 0;
   }
 
   return { force, agilite, chakra, endurance };
