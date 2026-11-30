@@ -29,6 +29,11 @@ import {
   type FullSave,
 } from "../lib/game-save.ts";
 import {
+  claimDaily,
+  dailyQuestsFor,
+  rollDailies,
+} from "../lib/dailies.ts";
+import {
   buildingObjective,
   claimQuest,
   computeBuildingEffects,
@@ -95,6 +100,7 @@ export interface UseGameProgress {
     setPseudo: (pseudo: string) => void;
     startQuestById: (questId: string) => void;
     claimQuestById: (questId: string) => boolean;
+    claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
@@ -154,7 +160,12 @@ export function useGameProgress(): UseGameProgress {
       const withRyo = addRyo(withExp, gains.ryo);
       // Compteur de quête « exp cumulée ».
       const { quests } = recordQuestEvent(current.quests, "exp_cumule", gains.exp);
-      const next = { ...current, player: { ...withRyo }, quests };
+      const next = {
+        ...current,
+        player: { ...withRyo },
+        quests,
+        dailies: rollDailies(current.dailies, quests.counters, now),
+      };
       setSave(next);
       persist(next);
       setIdleReport({
@@ -163,7 +174,11 @@ export function useGameProgress(): UseGameProgress {
         hours: Math.floor(gains.creditedMs / 3_600_000),
       });
     } else {
-      setSave({ ...current, player: { ...current.player, lastSeenAt: now } });
+      setSave({
+        ...current,
+        player: { ...current.player, lastSeenAt: now },
+        dailies: rollDailies(current.dailies, current.quests.counters, now),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -181,7 +196,7 @@ export function useGameProgress(): UseGameProgress {
         const leveled = gainExp(s.player, gains.exp).state;
         const player = addRyo({ ...leveled, lastSeenAt: Date.now() }, gains.ryo);
         const { quests } = recordQuestEvent(s.quests, "exp_cumule", gains.exp);
-        return { ...s, player, quests };
+        return { ...s, player, quests, dailies: rollDailies(s.dailies, quests.counters) };
       });
     }, TICK_INTERVAL_MS);
     return () => clearInterval(id);
@@ -308,6 +323,26 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return claimed;
+      },
+      claimDailyById: (questId) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const dailies = rollDailies(s.dailies, s.quests.counters, now);
+            const quest = dailyQuestsFor(now).find((q) => q.id === questId);
+            if (!quest) return s;
+            const nextDailies = claimDaily(quest, dailies, s.quests.counters, now);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const withRyo = addRyo(leveled, quest.rewards.ryo);
+            const player = addFragments(withRyo, quest.rewards.fragments);
+            rewards = quest.rewards;
+            return { ...s, player, dailies: nextDailies };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
       },
       recordVictory: () =>
         setSave((s) => {

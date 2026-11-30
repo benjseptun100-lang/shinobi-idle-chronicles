@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
+import { createDailiesState, dateKeyOf, rollDailies, type DailiesState } from "./dailies.ts";
 import {
   createQuestProgress,
   type QuestProgressState,
@@ -82,6 +83,15 @@ export const missionsStateSchema = z.object({
   cleared: z.array(z.string()),
 });
 
+export const dailiesStateSchema = z.object({
+  /** Clé du jour « AAAA-MM-JJ » auquel se rapporte l'état. */
+  dateKey: z.string(),
+  /** Compteurs cumulés au début de la journée (snapshot). */
+  base: z.record(z.string(), z.number().int().min(0)),
+  /** Quêtes du jour déjà réclamées. */
+  claimed: z.array(z.string()),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -99,6 +109,7 @@ export const saveSchema = z.object({
     })
     .nullable(),
   missions: missionsStateSchema,
+  dailies: dailiesStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -138,6 +149,8 @@ export interface FullSave {
   guild: GuildMembership | null;
   /** Missions remportées au moins une fois. */
   missions: { cleared: string[] };
+  /** Quêtes quotidiennes rotatives (jour courant, snapshot, réclamations). */
+  dailies: DailiesState;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,6 +168,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     profile: { avatar: "\u{1F977}", color: "#fbbf24", titleId: null },
     guild: null,
     missions: { cleared: [] },
+    dailies: createDailiesState(now),
   };
 }
 
@@ -173,6 +187,7 @@ export function serialize(save: FullSave): string {
     profile: save.profile,
     guild: save.guild,
     missions: save.missions,
+    dailies: save.dailies,
   });
 }
 
@@ -287,6 +302,23 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       : [],
   };
 
+  const dailiesRaw = (candidate.dailies ?? {}) as Record<string, unknown>;
+  const dailiesBase: Record<string, number> = {};
+  if (typeof dailiesRaw.base === "object" && dailiesRaw.base !== null) {
+    for (const [k, v] of Object.entries(dailiesRaw.base as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v)) dailiesBase[k] = Math.max(0, Math.floor(v));
+    }
+  }
+  const dailiesParsed: DailiesState = {
+    dateKey: typeof dailiesRaw.dateKey === "string" ? dailiesRaw.dateKey : dateKeyOf(now),
+    base: dailiesBase,
+    claimed: Array.isArray(dailiesRaw.claimed)
+      ? dailiesRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+  // Bascule de jour au chargement : nouveau snapshot des compteurs.
+  const dailies = rollDailies(dailiesParsed, quests.counters, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -297,6 +329,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     profile,
     guild,
     missions,
+    dailies,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut

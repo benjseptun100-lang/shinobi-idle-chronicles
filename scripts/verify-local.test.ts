@@ -121,6 +121,15 @@ import {
   teamSynergy,
 } from "../src/lib/ninja-progression.ts";
 import {
+  DAILY_POOL,
+  claimDaily,
+  createDailiesState,
+  dailyProgress,
+  dailyQuestsFor,
+  dateKeyOf,
+  rollDailies,
+} from "../src/lib/dailies.ts";
+import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
   computePowerScore,
@@ -1118,4 +1127,43 @@ test("classement : ligues, DTO serveur validé et rejeté", () => {
   assert.ok(!validateLeaderboardDto(null).ok);
   assert.ok(!validateLeaderboardDto({ ...dto, entries: "pas une liste" }).ok);
   assert.equal(toDomainEntries(dto).length, SAMPLE_LEADERBOARD.length);
+});
+
+// --- dailies.ts : quêtes quotidiennes rotatives ---------------------------------
+
+test("quotidiennes : rotation déterministe de 3 quêtes par jour", () => {
+  const t = Date.now();
+  const a = dailyQuestsFor(t).map((q) => q.id);
+  assert.deepEqual(a, dailyQuestsFor(t).map((q) => q.id));
+  assert.equal(a.length, 3);
+  assert.equal(new Set(a).size, 3);
+  assert.ok(a.every((id) => DAILY_POOL.some((q) => q.id === id)));
+  const next = dailyQuestsFor(t + 86_400_000);
+  assert.equal(next.length, 3);
+  assert.ok(next.every((q) => DAILY_POOL.includes(q)));
+  assert.equal(dateKeyOf(new Date("2026-11-30T10:00:00").getTime()), "2026-11-30");
+});
+
+test("quotidiennes : snapshot de jour, progression delta plafonnée, réclamation unique", () => {
+  const day1 = new Date("2026-11-30T10:00:00").getTime();
+  const day2 = day1 + 86_400_000;
+  const q = dailyQuestsFor(day1)[0];
+  const base = { exp_cumule: 100, victoires: 0, invocations: 0, mini_jeux: 0 };
+  const d = rollDailies(createDailiesState(day1 - 86_400_000), base, day1); // bascule : snapshot figé
+  assert.equal(d.dateKey, dateKeyOf(day1));
+  assert.equal(d.base[q.counter], base[q.counter]);
+  const mid = { ...base, [q.counter]: base[q.counter] + Math.floor(q.amount / 2) };
+  assert.equal(dailyProgress(q, d, mid), Math.floor(q.amount / 2));
+  const full = { ...base, [q.counter]: base[q.counter] + q.amount + 50 };
+  assert.equal(dailyProgress(q, d, full), q.amount); // plafonné à l'objectif
+  assert.throws(() => claimDaily(q, d, mid, day1)); // objectif incomplet
+  const claimed = claimDaily(q, d, full, day1);
+  assert.ok(claimed.claimed.includes(q.id));
+  assert.throws(() => claimDaily(q, claimed, full, day1)); // double réclamation
+  const other = DAILY_POOL.find((x) => !dailyQuestsFor(day1).some((y) => y.id === x.id));
+  if (other) assert.throws(() => claimDaily(other, d, full, day1)); // hors rotation
+  const next = rollDailies(claimed, full, day2); // lendemain : reset
+  assert.equal(next.dateKey, dateKeyOf(day2));
+  assert.deepEqual(next.claimed, []);
+  assert.equal(next.base[q.counter], full[q.counter]);
 });

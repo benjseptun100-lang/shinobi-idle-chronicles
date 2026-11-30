@@ -6,6 +6,11 @@
 import { useMemo, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import {
+  dailyProgress,
+  dailyQuestsFor,
+  rollDailies,
+} from "../lib/dailies.ts";
+import {
   BUILDINGS,
   NPC_QUESTS,
   buildingObjective,
@@ -43,6 +48,9 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const expInfo = expToNextLevel(save.player);
   const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
   const building = selected ? findBuilding(selected) : null;
+  const now = Date.now();
+  const dailies = rollDailies(save.dailies, save.quests.counters, now);
+  const todayQuests = dailyQuestsFor(now);
 
   const questsByBuilding = useMemo(() => {
     const map = new Map<BuildingId, NpcQuest[]>();
@@ -262,6 +270,67 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
+          {/* Quêtes du jour */}
+          <div className="rounded-2xl border border-amber-500/25 bg-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">☀️ Quêtes du jour</h4>
+              <span className="text-[11px] text-slate-500">{dailies.dateKey}</span>
+            </div>
+            <ul className="mt-2 space-y-2">
+              {todayQuests.map((q) => {
+                const prog = dailyProgress(q, dailies, save.quests.counters);
+                const done = prog >= q.amount;
+                const claimed = dailies.claimed.includes(q.id);
+                return (
+                  <li key={q.id} className="rounded-lg bg-slate-800/50 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">
+                          {q.label}
+                          {claimed && (
+                            <span className="ml-2 text-xs text-emerald-400">✓ réclamée</span>
+                          )}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">{q.description}</p>
+                      </div>
+                      <span className="whitespace-nowrap text-[11px] text-slate-500">
+                        {prog}/{q.amount}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-700">
+                      <div
+                        className={
+                          "h-full rounded-full transition-all duration-500 " +
+                          (done
+                            ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                            : "bg-slate-500")
+                        }
+                        style={{ width: `${Math.min(100, (prog / q.amount) * 100)}%` }}
+                      />
+                    </div>
+                    {done && !claimed && (
+                      <button
+                        onClick={() => {
+                          const r = actions.claimDailyById(q.id);
+                          if (r) {
+                            showToast(
+                              `Quête « ${q.label} » : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō` +
+                                (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                                "."
+                            );
+                          }
+                        }}
+                        className="mt-2 w-full rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+                      >
+                        Réclamer (+{formatNumber(q.rewards.exp)} exp, +{formatNumber(q.rewards.ryo)} ryō
+                        {q.rewards.fragments > 0 ? `, +${q.rewards.fragments} frag.` : ""})
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
           {building && objective ? (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 animate-fade-in">
               <div className="flex items-start justify-between">
