@@ -48,7 +48,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
 | `src/lib/guilds-server.ts` | Guildes en ligne : DTO serveur, réconciliation locale/serveur (max des contributions), vues agrégées |
 | `src/lib/balance-config.ts` | Préréglages de gacha (standard, généreux, difficile) avec validation automatique des incohérences |
-| `src/assets/art.ts` | Illustrations « L'Ombre contre le monde shinobi » : bannière, village, héros et portraits des trois antagonistes majeurs (data-URI WebP, personnages originaux) |
+| `src/assets/art.ts` + `art/` | Illustrations « L'Ombre contre le monde shinobi » (personnages originaux) : bannière, village, héros, 16 portraits de ninjas et 10 antagonistes de missions, en WebP ; `scripts/build-art.mjs` les décode vers `public/art/` avant `dev` et `build` |
 | `api/guilds.ts` | Fonction Vercel /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
 | `api/leaderboard.ts` | Fonction Vercel /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
 | `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils, niveaux/exp, talents et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |

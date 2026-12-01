@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "predev": "node scripts/build-art.mjs",
     "build": "vite build",
+    "prebuild": "node scripts/build-art.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
