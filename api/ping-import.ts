@@ -1,17 +1,17 @@
 /**
- * Sonde de diagnostic Vercel (temporaire) : importe un module partagé de
- * src/lib avec extension .ts, pour valider le chargement des dépendances
- * internes par le constructeur de fonctions.
+ * Sonde de diagnostic Vercel (temporaire) : importe le module feuille
+ * src/lib/guilds.ts (aucun import transitif), pour isoler la cause des
+ * erreurs FUNCTION_INVOCATION_FAILED (portée du bundler ou imports .ts).
  */
 
-import { SAMPLE_LEADERBOARD } from "../src/lib/leaderboard";
+import { SAMPLE_GUILDS } from "../src/lib/guilds";
 
 export default async function handler(
   a: unknown,
   b: unknown
 ): Promise<Response | void> {
   const isWeb = typeof Request !== "undefined" && a instanceof Request;
-  const body = { probe: "ping-import", entries: SAMPLE_LEADERBOARD.length };
+  const body = { probe: "ping-import", entries: SAMPLE_GUILDS.length };
   if (!isWeb && b && typeof (b as { status?: unknown }).status === "function") {
     const res = b as { status(code: number): { json(body: unknown): void } };
     res.status(200).json({ ...body, style: "classic" });
