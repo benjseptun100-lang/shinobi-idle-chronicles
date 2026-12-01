@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 76 vérifications passent.
+> (modules purs uniquement, sans dépendance). 77 vérifications passent.
 
 ## Architecture
 
@@ -82,7 +82,7 @@ npm run typecheck  # tsc --noEmit
 - Groupe actif de trois ninjas : le meneur prête son élément et son jutsu, les partenaires déclenchent l'assaut de groupe, et les éléments distincts offrent une synergie d'attaque.
 - Six options de combat : attaque, jutsu, concentration (chakra et garde), sutra de soin (2 par combat), esquive (60 %), assaut de groupe (1 par combat).
 - Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles : amélioration payante jusqu'au niveau 5 (+10 % de bonus par niveau), 4 bonus de set (2 pièces équipées) et démantèlement des articles non équipés en fragments d'invocation (5/15/40 selon la rareté, +2 par niveau) pour financer évolutions, éveils et talents.
-- Personnalisation : avatar, couleur d'accent et six titres déverrouillés par niveau.
+- Personnalisation : avatar, couleur d'accent et 10 titres déverrouillés par niveau ou par exploit (guilde rejointe, palier codex, succès 5★).
 - Classement global : score de puissance détaillé, cinq ligues, rang mondial fusionné avec les rivaux.
 - 14 quêtes PNJ, du niveau 1 au niveau 30, avec chaînages de prérequis et récompenses d'équipement, de ryō, d'exp et de fragments (q11 à q14).
 - 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.

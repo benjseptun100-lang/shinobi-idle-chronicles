@@ -206,7 +206,15 @@ import {
   toDomainEntries,
   validateLeaderboardDto,
 } from "../src/lib/leaderboard.ts";
-import { EQUIPMENT, SLOTS, TITLES, unlockedTitles } from "../src/lib/rpg.ts";
+import {
+  EQUIPMENT,
+  SLOTS,
+  TITLES,
+  availableTitles,
+  titleUnlocked,
+  unlockedTitles,
+  type TitleContext,
+} from "../src/lib/rpg.ts";
 import {
   balanceReport,
   contentCompletion,
@@ -1160,12 +1168,47 @@ test("échoppe : achat et équipement sur les quatre emplacements", () => {
 });
 
 test("titres : déverrouillage par niveau et sélection cohérente", () => {
-  assert.equal(TITLES.length, 6);
+  assert.equal(TITLES.length, 10);
   const atLevel1 = unlockedTitles(1).map((t) => t.id);
-  assert.deepEqual(atLevel1, ["aspirant"]);
+  assert.deepEqual(atLevel1, [
+    "aspirant",
+    "champion-guilde",
+    "collectionneur",
+    "lame-eternelle",
+    "legende-village",
+  ]);
   const atLevel40 = unlockedTitles(40).map((t) => t.id);
-  assert.equal(atLevel40.length, 6);
+  assert.equal(atLevel40.length, 10);
   assert.ok(atLevel40.includes("foudre-kage"));
+});
+
+test("titres à exploits : débloqués par succès, codex ou guilde, pas seulement par niveau", () => {
+  const empty: TitleContext = { achievements: [], codexClaimed: [], inGuild: false };
+  const champion = TITLES.find((t) => t.id === "champion-guilde")!;
+  const collector = TITLES.find((t) => t.id === "collectionneur")!;
+  const lame = TITLES.find((t) => t.id === "lame-eternelle")!;
+  const legende = TITLES.find((t) => t.id === "legende-village")!;
+
+  // niveau 1 mais aucun exploit : rien de débloqué côté exploits
+  assert.ok(availableTitles(1, empty).map((t) => t.id).includes("aspirant"));
+  assert.ok(!titleUnlocked(champion, 1, empty));
+  assert.ok(!titleUnlocked(collector, 1, empty));
+  assert.ok(!titleUnlocked(lame, 1, empty));
+  assert.ok(!titleUnlocked(legende, 1, empty));
+
+  const full: TitleContext = {
+    achievements: ["star-5"],
+    codexClaimed: ["c-8", "c-16"],
+    inGuild: true,
+  };
+  assert.ok(titleUnlocked(champion, 1, full));
+  assert.ok(titleUnlocked(collector, 1, full));
+  assert.ok(titleUnlocked(lame, 1, full));
+  assert.ok(titleUnlocked(legende, 1, full));
+  // niveau 1 : « aspirant » (niveau) + les 4 titres d'exploits = 5
+  assert.equal(availableTitles(1, full).length, 5);
+  // niveau insuffisant bloque même avec l'exploit
+  assert.ok(!titleUnlocked(TITLES.find((t) => t.id === "foudre-kage")!, 30, full));
 });
 
 // --- leaderboard.ts : score de puissance et classement global -------------------

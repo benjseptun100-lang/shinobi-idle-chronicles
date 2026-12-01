@@ -228,7 +228,13 @@ describe("inventaire et personnalisation", () => {
   });
 
   it("déverrouille les titres par niveau", () => {
-    expect(unlockedTitles(1).map((t) => t.id)).toEqual(["aspirant"]);
+    expect(unlockedTitles(1).map((t) => t.id)).toEqual([
+      "aspirant",
+      "champion-guilde",
+      "collectionneur",
+      "lame-eternelle",
+      "legende-village",
+    ]);
     expect(unlockedTitles(40).length).toBe(TITLES.length);
   });
 });

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
-import { findTitle } from "../lib/rpg.ts";
+import { TITLES, findTitle, titleUnlocked } from "../lib/rpg.ts";
 import {
   computePowerScore,
   mergeIntoLeaderboard,
@@ -196,31 +196,32 @@ export default function LeaderboardPanel({ game }: { game: UseGameProgress }) {
         <div className="mt-4">
           <p className="text-xs font-medium text-slate-300">Titre</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {(["aspirant", "louvre-nuit", "lame-brume", "oeil-orage", "ombre-anbu", "foudre-kage"] as const).map(
-              (id) => {
-                const t = findTitle(id);
-                if (!t) return null;
-                const unlocked = save.player.level >= t.minLevel;
-                const active = save.profile.titleId === id;
-                return (
-                  <button
-                    key={id}
-                    disabled={!unlocked}
-                    onClick={() => game.actions.setProfile({ titleId: active ? null : id })}
-                    className={
-                      "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors " +
-                      (active
-                        ? "bg-amber-500 text-slate-950"
-                        : unlocked
-                          ? "bg-slate-700 text-slate-200 hover:bg-slate-600"
-                          : "bg-slate-800 text-slate-600 cursor-not-allowed")
-                    }
-                  >
-                    {unlocked ? t.label : `🔒 ${t.label} (niv. ${t.minLevel})`}
-                  </button>
-                );
-              }
-            )}
+            {TITLES.map((t) => {
+              const unlocked = titleUnlocked(t, save.player.level, {
+                achievements: save.achievements.unlocked,
+                codexClaimed: save.codex.claimed,
+                inGuild: save.guild !== null,
+              });
+              const active = save.profile.titleId === t.id;
+              const hint = t.minLevel > 1 ? ` (niv. ${t.minLevel})` : " (exploit requis)";
+              return (
+                <button
+                  key={t.id}
+                  disabled={!unlocked}
+                  onClick={() => game.actions.setProfile({ titleId: active ? null : t.id })}
+                  className={
+                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors " +
+                    (active
+                      ? "bg-amber-500 text-slate-950"
+                      : unlocked
+                        ? "bg-slate-700 text-slate-200 hover:bg-slate-600"
+                        : "bg-slate-800 text-slate-600 cursor-not-allowed")
+                  }
+                >
+                  {unlocked ? t.label : `🔒 ${t.label}${hint}`}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
