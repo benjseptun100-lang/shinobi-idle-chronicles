@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 73 vérifications passent.
+> (modules purs uniquement, sans dépendance). 74 vérifications passent.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments, bannière à taux up avec vedette hebdomadaire, doublons convertis en fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
 | `src/lib/rpg.ts` | Rangs de shinobi, statistiques (niveaux d'équipement et bonus de set inclus), bâtiments du village (objectifs par niveau), 14 quêtes PNJ déverrouillées par niveau et par prérequis (récompenses exp, ryō, fragments et équipement) |
 | `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 10 missions rang D à S (dont boss Kage des Ombres niv. 34), six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
-| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
+| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives avec détail des sources (`statBreakdown` : grade, éveil, niveau, affinité, talents), synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
 | `src/lib/mini-games.ts` | Règles de scoring pures des cinq mini-jeux (Réflexe, Sceau, Shuriken, Parade, Pont de corde), bonus de difficulté par niveau, records |
@@ -61,7 +61,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
 | `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
 | `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, événement hebdomadaire, série de connexion, quêtes du jour et journal de quêtes |
-| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, guildes (quête et boss hebdomadaires), succès et codex de collection |
+| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, détail des statistiques par source, guildes (quête et boss hebdomadaires), succès et codex de collection |
 | `src/components/mini-games.tsx` | Cinq mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde |
 
 ## Roadmap

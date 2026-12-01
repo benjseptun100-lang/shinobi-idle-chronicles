@@ -38,6 +38,7 @@ import {
   ninjaLevelOf,
   talentBonusOf,
   talentsOf,
+  statBreakdown,
   teamSynergy,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
@@ -186,6 +187,7 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
   const { save, actions, lastPull, lastMultiPull, lastEvolution } = game;
   const [pseudoDraft, setPseudoDraft] = useState(save.player.pseudo);
   const [expandedTalents, setExpandedTalents] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const avatar = save.profile.avatar;
   const vip = isVipActive(save.vip);
   const title = save.profile.titleId ? findTitle(save.profile.titleId) : null;
@@ -359,6 +361,14 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                 level,
                 talentBonusOf(save.player, id)
               );
+              const bd = statBreakdown(
+                n,
+                grade,
+                save.player.ninjaAffinity[id] ?? 0,
+                awakenings,
+                level,
+                talentBonusOf(save.player, id)
+              );
               const rank = affinityRankFor(save.player.ninjaAffinity[id] ?? 0);
               const nextRank = nextAffinityRank(save.player.ninjaAffinity[id] ?? 0);
               const cost = canEvolve(grade) ? evolutionCost(grade) : null;
@@ -414,7 +424,37 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                       Affinité {rank.id}
                       {nextRank && <span className="text-slate-500"> · {save.player.ninjaAffinity[id] ?? 0}/{nextRank.min} pts</span>}
                     </p>
+                    {detailsId === id && (
+                      <div className="mt-1.5 rounded-lg bg-slate-800/70 p-2 text-[11px]">
+                        <p className="font-semibold text-slate-300">
+                          Base : ATQ {bd.base.atk} · PV {bd.base.hp} · Chakra {bd.base.chakraMax}
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                          {bd.sources.map((s) => (
+                            <li key={s.label} className="flex items-baseline justify-between gap-2 text-slate-400">
+                              <span>{s.label}</span>
+                              <span className="whitespace-nowrap text-slate-300">
+                                {s.mult !== 1 && `×${s.mult.toFixed(2)} `}
+                                {s.dmgBonus > 0 && `dégâts +${Math.round(s.dmgBonus * 100)} % `}
+                                {s.atkBonus > 0 && `ATQ +${Math.round(s.atkBonus * 100)} % `}
+                                {s.hpBonus > 0 && `PV +${Math.round(s.hpBonus * 100)} % `}
+                                {s.chakraBonus > 0 && `chakra +${Math.round(s.chakraBonus * 100)} %`}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-1 font-semibold text-slate-200">
+                          Total : ATQ {bd.total.atk} · PV {bd.total.hp} · Chakra {bd.total.chakraMax} · dégâts ×{bd.total.damageMultiplier.toFixed(2)}
+                        </p>
+                      </div>
+                    )}
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <button
+                        onClick={() => setDetailsId(detailsId === id ? null : id)}
+                        className="rounded bg-slate-700 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-600 transition-colors"
+                      >
+                        {detailsId === id ? "Masquer" : "Détails"}
+                      </button>
                       {save.player.team.includes(id) ? (
                         <>
                           <button
