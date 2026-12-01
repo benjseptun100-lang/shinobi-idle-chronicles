@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS player_ninjas (
   affinity_points INTEGER NOT NULL DEFAULT 0,
   level           INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 30),
   exp             INTEGER NOT NULL DEFAULT 0,
+  talents         TEXT[] NOT NULL DEFAULT '{}',
   PRIMARY KEY (player_id, ninja_id)
 );
 

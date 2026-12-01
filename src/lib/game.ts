@@ -54,6 +54,8 @@ export interface PlayerState {
   ninjaLevels: Record<string, number>;
   /** Exp cumulée par ninja possédé. */
   ninjaExp: Record<string, number>;
+  /** Talents débloqués (ids) par ninja possédé. */
+  ninjaTalents: Record<string, string[]>;
   /** Horodatage du dernier gain hors-ligne enregistré (ms epoch). */
   lastSeenAt: number;
 }
@@ -314,6 +316,7 @@ export function createDefaultState(now = Date.now()): PlayerState {
     ninjaAwakenings: {},
     ninjaLevels: {},
     ninjaExp: {},
+    ninjaTalents: {},
     lastSeenAt: now,
   };
 }
@@ -376,6 +379,8 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
   const ninjaLevels: Record<string, number> = {};
   const rawNinjaExp = (r.ninjaExp ?? {}) as Record<string, unknown>;
   const ninjaExp: Record<string, number> = {};
+  const rawTalents = (r.ninjaTalents ?? {}) as Record<string, unknown>;
+  const ninjaTalents: Record<string, string[]> = {};
   for (const id of ninjas) {
     const lv = rawLevels[id];
     ninjaLevels[id] =
@@ -385,6 +390,10 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     const e = rawNinjaExp[id];
     ninjaExp[id] =
       typeof e === "number" && Number.isFinite(e) ? Math.max(0, Math.floor(e)) : 0;
+    const t = rawTalents[id];
+    ninjaTalents[id] = Array.isArray(t)
+      ? t.filter((x): x is string => typeof x === "string")
+      : [];
   }
 
   return {
@@ -403,6 +412,7 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     ninjaAwakenings,
     ninjaLevels,
     ninjaExp,
+    ninjaTalents,
     lastSeenAt: num(r.lastSeenAt, now),
   };
 }
@@ -542,6 +552,9 @@ function addPulledNinja(state: PlayerState, ninja: Ninja): PlayerState {
     ? { ...state.ninjaLevels, [ninja.id]: 1 }
     : state.ninjaLevels;
   const ninjaExp = isNew ? { ...state.ninjaExp, [ninja.id]: 0 } : state.ninjaExp;
+  const ninjaTalents = isNew
+    ? { ...state.ninjaTalents, [ninja.id]: [] }
+    : state.ninjaTalents;
   return {
     ...state,
     ninjas,
@@ -551,6 +564,7 @@ function addPulledNinja(state: PlayerState, ninja: Ninja): PlayerState {
     ninjaAwakenings,
     ninjaLevels,
     ninjaExp,
+    ninjaTalents,
   };
 }
 

@@ -23,10 +23,14 @@ import {
   expForNinjaLevel,
   gainNinjaExp,
   gradeMultiplier,
+  TALENTS,
   levelMultiplier,
   ninjaExpOf,
   ninjaLevelOf,
+  talentBonusOf,
+  talentsOf,
   teamSynergy,
+  unlockTalent,
 } from "../lib/ninja-progression.ts";
 import {
   computePowerScore,
@@ -265,5 +269,42 @@ describe("classement global", () => {
     };
     expect(validateLeaderboardDto(dto).ok).toBe(true);
     expect(validateLeaderboardDto(null).ok).toBe(false);
+  });
+});
+
+describe("talents des ninjas", () => {
+  it("débloque un talent contre des fragments, une seule fois", () => {
+    let state = {
+      ...createDefaultState(0),
+      ninjas: ["kaen"],
+      team: ["kaen"],
+      fragments: 1_000,
+    };
+    const t = TALENTS[0];
+    state = unlockTalent(state, "kaen", t.id);
+    expect(talentsOf(state, "kaen")).toEqual([t.id]);
+    expect(state.fragments).toBe(1_000 - t.cost);
+    expect(() => unlockTalent(state, "kaen", t.id)).toThrow();
+    expect(() => unlockTalent(state, "raiden", t.id)).toThrow();
+    expect(() =>
+      unlockTalent({ ...state, fragments: 0 }, "kaen", TALENTS[1].id)
+    ).toThrow();
+  });
+
+  it("cumul les bonus de talents dans effectiveNinja", () => {
+    const kaen = NINJAS.find((n) => n.id === "kaen");
+    if (!kaen) throw new Error("ninja de test manquant");
+    const state = {
+      ...createDefaultState(0),
+      ninjas: ["kaen"],
+      fragments: 10_000,
+      ninjaTalents: { kaen: ["fer", "pierre"] },
+    };
+    const bonus = talentBonusOf(state, "kaen");
+    expect(bonus.atk).toBeCloseTo(0.08);
+    expect(bonus.hp).toBeCloseTo(0.08);
+    expect(
+      effectiveNinja(kaen, 1, 0, 0, 1, bonus).atk
+    ).toBeGreaterThan(effectiveNinja(kaen, 1).atk);
   });
 });

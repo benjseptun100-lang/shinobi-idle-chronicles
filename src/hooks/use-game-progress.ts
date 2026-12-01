@@ -69,8 +69,15 @@ import {
   evolveNinja as evolveNinjaState,
   gainNinjaExp,
   gradeOf,
+  unlockTalent as unlockTalentState,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
+import {
+  bossDamagePerVictory,
+  claimGuildBoss,
+  guildBossFor,
+  rollGuildBoss,
+} from "../lib/guild-boss.ts";
 import {
   miniGameReward,
   updateBestScore,
@@ -114,6 +121,8 @@ export interface UseGameProgress {
     claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
     claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
+    claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
+    unlockTalent: (ninjaId: string, talentId: string) => boolean;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
@@ -192,6 +201,7 @@ export function useGameProgress(): UseGameProgress {
         dailies,
         achievements,
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
+        guildBoss: rollGuildBoss(current.guildBoss, now),
       };
       setSave(next);
       persist(next);
@@ -217,6 +227,7 @@ export function useGameProgress(): UseGameProgress {
           current.achievements
         ),
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
+        guildBoss: rollGuildBoss(current.guildBoss, now),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,6 +265,7 @@ export function useGameProgress(): UseGameProgress {
           dailies,
           achievements,
           guildQuest: rollGuildQuest(s.guildQuest, s.guild),
+          guildBoss: rollGuildBoss(s.guildBoss),
         };
       });
     }, TICK_INTERVAL_MS);
@@ -439,6 +451,39 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return rewards;
+      },
+      claimGuildBoss: () => {
+        let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const boss = rollGuildBoss(s.guildBoss, now);
+            const def = guildBossFor(now);
+            const guildBoss = claimGuildBoss(boss, s.guild, now);
+            const { state: leveled } = gainExp(s.player, def.rewards.exp);
+            const withRyo = addRyo(leveled, def.rewards.ryo);
+            const player = addFragments(withRyo, def.rewards.fragments);
+            const guild = s.guild ? addContribution(s.guild, def.rewards.contribution) : s.guild;
+            rewards = def.rewards;
+            return { ...s, player, guild, guildBoss };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      unlockTalent: (ninjaId, talentId) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const player = unlockTalentState(s.player, ninjaId, talentId);
+            ok = true;
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
       },
       recordVictory: () =>
         setSave((s) => {
@@ -650,11 +695,16 @@ export function useGameProgress(): UseGameProgress {
             for (const id of withNinjaExp.team) {
               withNinjaExp = gainNinjaExp(withNinjaExp, id, ninjaGain).state;
             }
+            // Boss de guilde : chaque victoire de membre inflige des dégâts.
+            const guildBoss = s.guild
+              ? damageGuildBoss(s.guildBoss, bossDamagePerVictory(withNinjaExp))
+              : s.guildBoss;
             return {
               ...s,
               player: withNinjaExp,
               quests,
               guild,
+              guildBoss,
               missions: {
                 cleared: r.firstClear
                   ? [...new Set([...s.missions.cleared, missionId])]

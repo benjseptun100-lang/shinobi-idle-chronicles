@@ -76,6 +76,89 @@ export function levelMultiplier(level: number): number {
 /** Exp offerte à chaque membre du groupe à chaque victoire de mission. */
 export const NINJA_EXP_PER_MISSION = 30;
 
+// ---------------------------------------------------------------------------
+// Talents des ninjas (achetés en fragments, bonus permanents cumulatifs)
+// ---------------------------------------------------------------------------
+
+/** Bonus multiplicatifs additifs d'un talent (0 = aucun). */
+export interface TalentBonus {
+  atk: number;
+  hp: number;
+  chakra: number;
+  dmg: number;
+}
+
+export const NO_TALENT_BONUS: TalentBonus = { atk: 0, hp: 0, chakra: 0, dmg: 0 };
+
+export interface Talent {
+  id: string;
+  icon: string;
+  label: string;
+  description: string;
+  /** Coût en fragments d'invocation. */
+  cost: number;
+  bonus: Partial<TalentBonus>;
+}
+
+export const TALENTS: Talent[] = [
+  { id: "fer", icon: "⚔️", label: "Voie du fer", description: "+8 % d'attaque", cost: 25, bonus: { atk: 0.08 } },
+  { id: "pierre", icon: "🪨", label: "Peau de pierre", description: "+8 % de PV", cost: 25, bonus: { hp: 0.08 } },
+  { id: "chakra", icon: "🔷", label: "Chakra profond", description: "+8 % de chakra max", cost: 50, bonus: { chakra: 0.08 } },
+  { id: "jutsu", icon: "🌀", label: "Jutsu affûté", description: "+10 % de dégâts", cost: 100, bonus: { dmg: 0.1 } },
+  { id: "kage", icon: "👑", label: "Voie du Kage", description: "+10 % ATQ et +10 % PV", cost: 400, bonus: { atk: 0.1, hp: 0.1 } },
+];
+
+/** Talents débloqués d'un ninja (liste vide par défaut). */
+export function talentsOf(state: PlayerState, ninjaId: string): string[] {
+  return state.ninjaTalents[ninjaId] ?? [];
+}
+
+/** Bonus cumulé des talents débloqués d'un ninja. */
+export function talentBonusOf(state: PlayerState, ninjaId: string): TalentBonus {
+  const bonus: TalentBonus = { ...NO_TALENT_BONUS };
+  for (const id of talentsOf(state, ninjaId)) {
+    const t = TALENTS.find((x) => x.id === id);
+    if (!t) continue;
+    bonus.atk += t.bonus.atk ?? 0;
+    bonus.hp += t.bonus.hp ?? 0;
+    bonus.chakra += t.bonus.chakra ?? 0;
+    bonus.dmg += t.bonus.dmg ?? 0;
+  }
+  return bonus;
+}
+
+/**
+ * Débloque un talent pour un ninja possédé : consomme des fragments.
+ * Pur : retourne un nouvel état ou lève une erreur explicite.
+ */
+export function unlockTalent(
+  state: PlayerState,
+  ninjaId: string,
+  talentId: string
+): PlayerState {
+  if (!state.ninjas.includes(ninjaId)) {
+    throw new Error("Ninja non possédé.");
+  }
+  const talent = TALENTS.find((t) => t.id === talentId);
+  if (!talent) {
+    throw new Error("Talent inconnu.");
+  }
+  if (talentsOf(state, ninjaId).includes(talentId)) {
+    throw new Error("Talent déjà débloqué.");
+  }
+  if (state.fragments < talent.cost) {
+    throw new Error(`Fragments insuffisants : ${talent.cost} requis.`);
+  }
+  return {
+    ...state,
+    fragments: state.fragments - talent.cost,
+    ninjaTalents: {
+      ...state.ninjaTalents,
+      [ninjaId]: [...talentsOf(state, ninjaId), talentId],
+    },
+  };
+}
+
 /** Multiplicateur de statistiques par grade : +15 % par étoile au-delà de 1. */
 export function gradeMultiplier(grade: number): number {
   return 1 + (Math.max(1, Math.min(MAX_GRADE, grade)) - 1) * 0.15;
@@ -154,15 +237,16 @@ export function effectiveNinja(
   grade = 1,
   affinityPoints = 0,
   awakenings = 0,
-  level = 1
+  level = 1,
+  talents: TalentBonus = NO_TALENT_BONUS
 ): EffectiveNinja {
   const g =
     gradeMultiplier(grade) * awakenMultiplier(awakenings) * levelMultiplier(level);
   return {
-    atk: Math.floor(ninja.atk * g),
-    hp: Math.floor(ninja.hp * g),
-    chakraMax: Math.floor(ninja.chakraMax * g),
-    damageMultiplier: g * affinityBonus(affinityPoints),
+    atk: Math.floor(ninja.atk * g * (1 + talents.atk)),
+    hp: Math.floor(ninja.hp * g * (1 + talents.hp)),
+    chakraMax: Math.floor(ninja.chakraMax * g * (1 + talents.chakra)),
+    damageMultiplier: g * affinityBonus(affinityPoints) * (1 + talents.dmg),
   };
 }
 
