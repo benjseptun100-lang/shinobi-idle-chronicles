@@ -760,7 +760,10 @@ export function useGameProgress(): UseGameProgress {
             rewards = r;
             const { state: player } = gainExp(s.player, r.exp);
             const withRyo = addRyo(player, r.ryo);
-            const withFragments = addFragments(withRyo, r.fragments);
+            const withFragments = addFragments(
+              withRyo,
+              Math.floor(r.fragments * effects.missionFragmentsMultiplier)
+            );
             const { quests } = recordQuestEvent(s.quests, "victoires", 1);
             const guild: GuildMembership | null = s.guild
               ? addContribution(s.guild, CONTRIBUTION_PER_QUEST)

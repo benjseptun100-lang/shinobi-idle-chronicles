@@ -49,7 +49,7 @@ describe("statistiques", () => {
 
 describe("bâtiments du village", () => {
   it("expose cinq bâtiments avec positions et PNJ", () => {
-    expect(BUILDINGS).toHaveLength(5);
+    expect(BUILDINGS).toHaveLength(6);
     for (const b of BUILDINGS) {
       expect(b.position.x).toBeGreaterThanOrEqual(0);
       expect(b.position.x).toBeLessThanOrEqual(100);
@@ -81,6 +81,8 @@ describe("bâtiments du village", () => {
     expect(fx.idleRyoMultiplier).toBeCloseTo(1.08);
     expect(fx.chakraRegenMultiplier).toBeCloseTo(1.15);
     expect(fx.questRewardMultiplier).toBe(1);
+    expect(fx.missionFragmentsMultiplier).toBe(1);
+    expect(computeBuildingEffects({ sanctuaire: 2 }).missionFragmentsMultiplier).toBeCloseTo(1.3);
   });
 });
 
