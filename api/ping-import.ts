@@ -1,10 +1,11 @@
 /**
  * Sonde de diagnostic Vercel (temporaire) : importe le module feuille
- * src/lib/guilds.ts (aucun import transitif), pour isoler la cause des
- * erreurs FUNCTION_INVOCATION_FAILED (portée du bundler ou imports .ts).
+ * src/lib/guilds.ts (aucun import transitif) AVEC extension .ts, pour
+ * valider la résolution des extensions TypeScript par le constructeur
+ * de fonctions une fois la sortie CommonJS (sans "type": "module").
  */
 
-import { SAMPLE_GUILDS } from "../src/lib/guilds";
+import { SAMPLE_GUILDS } from "../src/lib/guilds.ts";
 
 export default async function handler(
   a: unknown,

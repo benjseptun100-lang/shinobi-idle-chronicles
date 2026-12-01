@@ -33,6 +33,16 @@ Architecture : SPA côté client (Vite + React) et quatre fonctions
 serverless Vercel dans `api/` (`checkout`, `webhook`, `guilds`,
 `leaderboard`). Les URL `/api/*` restent inchangées.
 
+Contraintes de déploiement Vercel vérifiées en production :
+
+- Le `package.json` ne déclare PAS `"type": "module"` : le constructeur de
+  fonctions émet une sortie CommonJS, et ce champ provoquait des erreurs
+  `FUNCTION_INVOCATION_FAILED` (mélange ESM/CJS). La configuration Vite
+  vit dans `vite.config.mts` (toujours ESM, indépendamment du package).
+- Les gestionnaires `api/*.ts` utilisent le style d'invocation classique
+  `(req, res)` : le runtime zero-config de Vercel n'appelle PAS les
+  gestionnaires avec un objet `Request` web.
+
 ## 3. Déploiement Vercel (recommandé)
 
 Le projet est une SPA côté client (Vite + React) : le build produit des fichiers statiques servis depuis `dist/`, et les fonctions `api/*.ts` sont déployées comme fonctions serverless Vercel.

@@ -6,6 +6,9 @@
  * La persistance s'appuie sur la table `leaderboard_entries` de
  * `db/schema.sql` via `DATABASE_URL` ; en son absence, le mode démo
  * répond avec les rivaux embarqués (`SAMPLE_LEADERBOARD`).
+ *
+ * Style d'invocation classique Vercel (req, res) : le runtime zero-config
+ * appelle les fonctions api/* avec (VercelRequest, VercelResponse).
  */
 
 import {
@@ -16,6 +19,18 @@ import {
   type LeaderboardEntry,
   type ServerLeaderboardDto,
 } from "../src/lib/leaderboard.ts";
+
+/** Style d'invocation classique des fonctions Vercel (req/res). */
+interface VercelReq {
+  method?: string;
+  url?: string;
+  query?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+interface VercelRes {
+  status(code: number): VercelRes;
+  json(payload: unknown): void;
+}
 
 /** Accès base : à remplacer par le client PostgreSQL en production. */
 async function withDatabase<T>(fn: null | (() => Promise<T> | T), fallback: () => T): Promise<T> {
@@ -37,59 +52,52 @@ function dtoOf(entries: LeaderboardEntry[]): ServerLeaderboardDto {
   };
 }
 
-export default async function handler(request: Request): Promise<Response> {
-  if (request.method !== "GET") {
-    return new Response(JSON.stringify({ error: "Méthode non autorisée." }), {
-      status: 405,
-      headers: { "Content-Type": "application/json" },
-    });
+export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
+  if (req.method !== "GET") {
+    res.status(405).json({ error: "Méthode non autorisée." });
+    return;
   }
 
-  const url = new URL(request.url);
-  const pseudo = url.searchParams.get("pseudo");
-  const power = Number(url.searchParams.get("power"));
-  const level = Number(url.searchParams.get("level"));
-  const guildTag = url.searchParams.get("guildTag");
+  const query = req.query ?? {};
+  const one = (key: string): string | null => {
+    const v = query[key];
+    if (v === undefined) return null;
+    return Array.isArray(v) ? (v[0] ?? null) : v;
+  };
+  const pseudo = one("pseudo");
+  const power = Number(one("power"));
+  const level = Number(one("level"));
+  const guildTag = one("guildTag");
 
-  return withDatabase(null, () => undefined).then(() => {
-    // Mode démo : classement embarqué. En production :
-    // TODO SELECT pseudo, level, power, guild_tag FROM leaderboard_entries
-    //      ORDER BY power DESC LIMIT 100
-    const rivals = SAMPLE_LEADERBOARD;
+  await withDatabase(null, () => undefined);
+  // Mode démo : classement embarqué. En production :
+  // TODO SELECT pseudo, level, power, guild_tag FROM leaderboard_entries
+  //      ORDER BY power DESC LIMIT 100
+  const rivals = SAMPLE_LEADERBOARD;
 
-    if (pseudo && Number.isFinite(power) && Number.isFinite(level)) {
-      const self: LeaderboardEntry = {
-        pseudo,
-        level: Math.max(1, Math.floor(level)),
-        power: Math.max(0, Math.floor(power)),
-        guildTag: guildTag || null,
-      };
-      const view = mergeIntoLeaderboard(rivals, self);
-      const dto = dtoOf(view.entries);
-      const check = validateLeaderboardDto(dto);
-      if (!check.ok) {
-        return new Response(JSON.stringify({ error: check.error }), {
-          status: 500,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return new Response(
-        JSON.stringify({ ...dto, selfRank: view.selfRank }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    const dto = dtoOf(rivals);
+  if (pseudo && Number.isFinite(power) && Number.isFinite(level)) {
+    const self: LeaderboardEntry = {
+      pseudo,
+      level: Math.max(1, Math.floor(level)),
+      power: Math.max(0, Math.floor(power)),
+      guildTag: guildTag || null,
+    };
+    const view = mergeIntoLeaderboard(rivals, self);
+    const dto = dtoOf(view.entries);
     const check = validateLeaderboardDto(dto);
     if (!check.ok) {
-      return new Response(JSON.stringify({ error: check.error }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+      res.status(500).json({ error: check.error });
+      return;
     }
-    return new Response(JSON.stringify(dto), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  });
+    res.status(200).json({ ...dto, selfRank: view.selfRank });
+    return;
+  }
+
+  const dto = dtoOf(rivals);
+  const check = validateLeaderboardDto(dto);
+  if (!check.ok) {
+    res.status(500).json({ error: check.error });
+    return;
+  }
+  res.status(200).json(dto);
 }
