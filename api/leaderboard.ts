@@ -7,18 +7,11 @@
  * `db/schema.sql` via `DATABASE_URL` ; en son absence, le mode démo
  * répond avec les rivaux embarqués (`SAMPLE_LEADERBOARD`).
  *
- * Style d'invocation classique Vercel (req, res) : le runtime zero-config
- * appelle les fonctions api/* avec (VercelRequest, VercelResponse).
+ * AUTONOME : le runtime Vercel n'embarque que ce fichier et node_modules,
+ * aucun import relatif n'est possible (voir DEPLOYMENT.md). La logique
+ * est dupliquée depuis src/lib/leaderboard.ts : synchroniser toute
+ * modification des deux côtés (garde par scripts/verify-api-parity.test.ts).
  */
-
-import {
-  SAMPLE_LEADERBOARD,
-  mergeIntoLeaderboard,
-  validateLeaderboardDto,
-  toDomainEntries,
-  type LeaderboardEntry,
-  type ServerLeaderboardDto,
-} from "../src/lib/leaderboard.ts";
 
 /** Style d'invocation classique des fonctions Vercel (req/res). */
 interface VercelReq {
@@ -32,13 +25,84 @@ interface VercelRes {
   json(payload: unknown): void;
 }
 
-/** Accès base : à remplacer par le client PostgreSQL en production. */
-async function withDatabase<T>(fn: null | (() => Promise<T> | T), fallback: () => T): Promise<T> {
-  if (process.env.DATABASE_URL && fn) {
-    return fn();
-  }
-  return fallback();
+// --- Logique classement (source : src/lib/leaderboard.ts) --------------------
+
+interface LeaderboardEntry {
+  pseudo: string;
+  level: number;
+  power: number;
+  /** Tag de guilde, si le joueur en affiche une. */
+  guildTag: string | null;
+  /** Marqueur local : l'entrée représente le joueur courant. */
+  isSelf?: boolean;
 }
+
+/** Rivaux de référence du mode démo (serveur en production). */
+const SAMPLE_LEADERBOARD: LeaderboardEntry[] = [
+  { pseudo: "Shinra no Kage", level: 41, power: 18_400, guildTag: "SKU" },
+  { pseudo: "Ayame du Vent", level: 36, power: 15_250, guildTag: "VNT" },
+  { pseudo: "Gorō l'Ours", level: 33, power: 13_100, guildTag: "SKU" },
+  { pseudo: "Rin des Flammes", level: 29, power: 11_050, guildTag: "FSC" },
+  { pseudo: "Jūrō le Sage", level: 26, power: 9_320, guildTag: "PAP" },
+  { pseudo: "Denbeï le Rusé", level: 21, power: 7_140, guildTag: null },
+  { pseudo: "Kuma le Taciturne", level: 17, power: 5_480, guildTag: "VNT" },
+  { pseudo: "Sora l'Apprentie", level: 12, power: 3_690, guildTag: "FSC" },
+];
+
+interface LeaderboardView {
+  /** Entrées triées par puissance décroissante. */
+  entries: LeaderboardEntry[];
+  /** Rang du joueur courant (1 = premier). */
+  selfRank: number;
+}
+
+/**
+ * Fusionne l'entrée du joueur courant dans le classement et calcule son
+ * rang. Les égalités de puissance tranchent par niveau, puis
+ * alphabétiquement, pour un ordre déterministe et testable.
+ */
+function mergeIntoLeaderboard(rivals: LeaderboardEntry[], self: LeaderboardEntry): LeaderboardView {
+  const entries = [...rivals, { ...self, isSelf: true }].sort((a, b) => {
+    if (b.power !== a.power) return b.power - a.power;
+    if (b.level !== a.level) return b.level - a.level;
+    return a.pseudo.localeCompare(b.pseudo, "fr");
+  });
+  return {
+    entries,
+    selfRank: entries.findIndex((e) => e.isSelf) + 1,
+  };
+}
+
+interface ServerLeaderboardDto {
+  updatedAt: number;
+  entries: Array<{ pseudo: string; level: number; power: number; guildTag: string | null }>;
+}
+
+/** Valide un DTO de classement reçu du serveur. */
+function validateLeaderboardDto(dto: unknown): { ok: boolean; error?: string } {
+  if (typeof dto !== "object" || dto === null) return { ok: false, error: "Corps invalide." };
+  const d = dto as Partial<ServerLeaderboardDto>;
+  if (typeof d.updatedAt !== "number" || !Number.isFinite(d.updatedAt)) {
+    return { ok: false, error: "Horodatage invalide." };
+  }
+  if (!Array.isArray(d.entries)) return { ok: false, error: "Liste des entrées invalide." };
+  for (const e of d.entries) {
+    if (typeof e !== "object" || e === null) return { ok: false, error: "Entrée invalide." };
+    const entry = e as Partial<LeaderboardEntry>;
+    if (
+      typeof entry.pseudo !== "string" ||
+      !entry.pseudo.trim() ||
+      typeof entry.level !== "number" ||
+      typeof entry.power !== "number" ||
+      (entry.guildTag !== null && typeof entry.guildTag !== "string")
+    ) {
+      return { ok: false, error: "Champs d'entrée invalides." };
+    }
+  }
+  return { ok: true };
+}
+
+// --- Gestionnaire -----------------------------------------------------------
 
 function dtoOf(entries: LeaderboardEntry[]): ServerLeaderboardDto {
   return {
@@ -69,7 +133,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const level = Number(one("level"));
   const guildTag = one("guildTag");
 
-  await withDatabase(null, () => undefined);
   // Mode démo : classement embarqué. En production :
   // TODO SELECT pseudo, level, power, guild_tag FROM leaderboard_entries
   //      ORDER BY power DESC LIMIT 100

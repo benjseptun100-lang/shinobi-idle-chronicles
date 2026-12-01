@@ -6,11 +6,11 @@
  * Stripe-Signature) avant de traiter le payload ; le mode démo
  * documenté ici accepte les payloads conformes pour les tests.
  *
- * Style d'invocation classique Vercel (req, res) : le runtime zero-config
- * appelle les fonctions api/* avec (VercelRequest, VercelResponse).
+ * AUTONOME : le runtime Vercel n'embarque que ce fichier et node_modules,
+ * aucun import relatif n'est possible (voir DEPLOYMENT.md). La logique
+ * est dupliquée depuis src/lib/checkout-core.ts : synchroniser toute
+ * modification des deux côtés (garde par scripts/verify-api-parity.test.ts).
  */
-
-import { validateWebhook, vipActionForEvent } from "../src/lib/checkout-core.ts";
 
 /** Style d'invocation classique des fonctions Vercel (req/res). */
 interface VercelReq {
@@ -23,6 +23,63 @@ interface VercelRes {
   status(code: number): VercelRes;
   json(payload: unknown): void;
 }
+
+// --- Noyau du tunnel (source : src/lib/checkout-core.ts) ---------------------
+
+type CheckoutEvent =
+  | "subscription.created"
+  | "subscription.renewed"
+  | "subscription.canceled";
+
+type VipAction = "activate" | "renew" | "cancel";
+
+interface WebhookPayload {
+  sessionId: string;
+  event: CheckoutEvent;
+  /** Millisecondes epoch, optionnel. */
+  at?: number;
+}
+
+function validateWebhook(
+  body: unknown
+): { ok: true; payload: WebhookPayload } | { ok: false; error: string } {
+  if (typeof body !== "object" || body === null) {
+    return { ok: false, error: "Webhook invalide." };
+  }
+  const b = body as Record<string, unknown>;
+  if (typeof b.sessionId !== "string" || !b.sessionId.startsWith("cs_")) {
+    return { ok: false, error: "Session de paiement inconnue." };
+  }
+  const events: CheckoutEvent[] = [
+    "subscription.created",
+    "subscription.renewed",
+    "subscription.canceled",
+  ];
+  if (!events.includes(b.event as CheckoutEvent)) {
+    return { ok: false, error: "Événement de facturation inconnu." };
+  }
+  return {
+    ok: true,
+    payload: {
+      sessionId: b.sessionId,
+      event: b.event as CheckoutEvent,
+      at: typeof b.at === "number" ? b.at : undefined,
+    },
+  };
+}
+
+/** Traduit un événement de facturation en action VIP sur l'état du joueur. */
+function vipActionForEvent(event: CheckoutEvent): VipAction {
+  switch (event) {
+    case "subscription.created":
+    case "subscription.renewed":
+      return "activate";
+    case "subscription.canceled":
+      return "cancel";
+  }
+}
+
+// --- Gestionnaire -----------------------------------------------------------
 
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   if (req.method !== "POST") {

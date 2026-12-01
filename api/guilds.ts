@@ -9,24 +9,12 @@
  * `process.env.DATABASE_URL` ; en son absence, le mode démo répond avec
  * les guildes embarquées (`SAMPLE_GUILDS`) pour le développement local.
  *
- * Style d'invocation classique Vercel (req, res) : le runtime zero-config
- * appelle les fonctions api/* avec (VercelRequest, VercelResponse).
+ * AUTONOME : le runtime Vercel n'embarque que ce fichier et node_modules,
+ * aucun import relatif n'est possible (voir DEPLOYMENT.md). La logique
+ * est dupliquée depuis src/lib/guilds.ts et src/lib/guilds-server.ts :
+ * synchroniser toute modification des deux côtés (garde par
+ * scripts/verify-api-parity.test.ts).
  */
-
-import {
-  SAMPLE_GUILDS,
-  addContribution,
-  guildTotalContribution,
-  leaderboard,
-  type Guild,
-} from "../src/lib/guilds.ts";
-import {
-  reconcileMembership,
-  serverContributionOf,
-  toDomainGuild,
-  validateServerGuild,
-  type ServerGuild,
-} from "../src/lib/guilds-server.ts";
 
 /** Style d'invocation classique des fonctions Vercel (req/res). */
 interface VercelReq {
@@ -40,13 +28,152 @@ interface VercelRes {
   json(payload: unknown): void;
 }
 
-/** Accès base : à remplacer par le client PostgreSQL en production. */
-async function withDatabase<T>(fn: null | (() => Promise<T> | T), fallback: () => T): Promise<T> {
-  if (process.env.DATABASE_URL && fn) {
-    return fn();
-  }
-  return fallback();
+// --- Logique guildes (source : src/lib/guilds.ts) ---------------------------
+
+interface GuildMember {
+  pseudo: string;
+  level: number;
+  /** Points de contribution cumulés. */
+  contribution: number;
 }
+
+interface Guild {
+  id: string;
+  name: string;
+  tag: string;
+  motto: string;
+  members: GuildMember[];
+}
+
+interface GuildMembership {
+  guildId: string;
+  contribution: number;
+  joinedAt: number;
+}
+
+/** Guildes proposées au joueur au premier lancement. */
+const SAMPLE_GUILDS: Guild[] = [
+  {
+    id: "feu-cendre",
+    name: "Feu sous la Cendre",
+    tag: "FSC",
+    motto: "Silence, puis l'orage.",
+    members: [
+      { pseudo: "Kaen", level: 34, contribution: 4200 },
+      { pseudo: "Raiden", level: 29, contribution: 3100 },
+      { pseudo: "Mizu", level: 21, contribution: 1500 },
+    ],
+  },
+  {
+    id: "ombres-kiri",
+    name: "Les Ombres de Kiri",
+    tag: "OKR",
+    motto: "La brume ne trahit jamais.",
+    members: [
+      { pseudo: "Suzume", level: 38, contribution: 5600 },
+      { pseudo: "Hayate", level: 24, contribution: 2200 },
+    ],
+  },
+  {
+    id: "sept-eclairs",
+    name: "Sept Éclairs",
+    tag: "7E",
+    motto: "Frappe avant qu'on te voie.",
+    members: [{ pseudo: "Hinoko", level: 19, contribution: 1100 }],
+  },
+];
+
+/** Ajoute des points de contribution à l'adhésion du joueur. */
+function addContribution(membership: GuildMembership, points: number): GuildMembership {
+  return { ...membership, contribution: membership.contribution + Math.max(0, points) };
+}
+
+/** Contribution totale d'une guilde (classement inter-guildes). */
+function guildTotalContribution(guild: Guild): number {
+  return guild.members.reduce((sum, m) => sum + m.contribution, 0);
+}
+
+/** Trie les guildes par contribution totale décroissante. */
+function leaderboard(guilds: Guild[]): Guild[] {
+  return [...guilds].sort((a, b) => guildTotalContribution(b) - guildTotalContribution(a));
+}
+
+// --- Réconciliation serveur (source : src/lib/guilds-server.ts) --------------
+
+interface ServerGuildMember {
+  pseudo: string;
+  level: number;
+  contribution: number;
+}
+
+interface ServerGuild {
+  id: string;
+  name: string;
+  tag: string;
+  motto: string;
+  members: ServerGuildMember[];
+}
+
+/** Convertit un DTO serveur en guilde du domaine. */
+function toDomainGuild(server: ServerGuild): Guild {
+  return {
+    id: server.id,
+    name: server.name,
+    tag: server.tag,
+    motto: server.motto,
+    members: server.members.map((m) => ({
+      pseudo: m.pseudo,
+      level: m.level,
+      contribution: Math.max(0, m.contribution),
+    })),
+  };
+}
+
+interface ReconcileResult {
+  /** Adhésion réconciliée (null si le joueur n'est plus membre serveur). */
+  membership: GuildMembership | null;
+  /** Guilde du domaine mise à jour, ou null si l'appartenance est caduque. */
+  guild: Guild | null;
+  /** Contributions locales reportées au serveur lors du prochain push. */
+  pendingContribution: number;
+}
+
+/**
+ * Réconcilie l'adhésion locale avec l'état serveur.
+ * Règles :
+ * - le serveur décide de l'appartenance (guilde supprimée -> null) ;
+ * - la contribution retenue est le maximum du local et du serveur ;
+ * - l'écart positif (local > serveur) est à pousser au serveur.
+ */
+function reconcileMembership(
+  local: GuildMembership | null,
+  serverGuild: Guild | null,
+  serverContribution: number | null
+): ReconcileResult {
+  if (!local) {
+    return { membership: null, guild: serverGuild, pendingContribution: 0 };
+  }
+  if (!serverGuild || serverGuild.id !== local.guildId || serverContribution === null) {
+    // Guilde inconnue du serveur : le local est conservé tel quel
+    // (la résolution se fera au push), rien à rapporter.
+    return { membership: local, guild: null, pendingContribution: 0 };
+  }
+  const remote = Math.max(0, serverContribution);
+  const contribution = Math.max(local.contribution, remote);
+  return {
+    membership: { ...local, contribution },
+    guild: serverGuild,
+    pendingContribution: Math.max(0, local.contribution - remote),
+  };
+}
+
+/** Contribution du joueur dans les membres serveur (null si absent). */
+function serverContributionOf(guild: Guild, pseudo: string): number | null {
+  const m = guild.members.find((x) => x.pseudo === pseudo);
+  return m ? m.contribution : null;
+}
+
+// --- Gestionnaire -----------------------------------------------------------
 
 function serializeGuild(guild: Guild): ServerGuild {
   return {
@@ -69,7 +196,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   // --- GET : état d'une guilde ou classement complet ------------------------
   if (req.method === "GET") {
     const guildId = one("guild");
-    await withDatabase(null, () => undefined);
     if (guildId) {
       const guild = SAMPLE_GUILDS.find((g) => g.id === guildId);
       if (!guild) {
