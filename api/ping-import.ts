@@ -4,7 +4,7 @@
  * internes par le constructeur de fonctions.
  */
 
-import { SAMPLE_LEADERBOARD } from "../src/lib/leaderboard.ts";
+import { SAMPLE_LEADERBOARD } from "../src/lib/leaderboard";
 
 export default async function handler(
   a: unknown,
