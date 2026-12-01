@@ -256,7 +256,8 @@ export type BuildingId =
   | "tour-missions"
   | "bibliotheque"
   | "forge"
-  | "echoppe";
+  | "echoppe"
+  | "sanctuaire";
 
 export interface BuildingLevel {
   /** Coût de la montée au présent niveau, en ryō. */
@@ -358,6 +359,22 @@ export const BUILDINGS: Building[] = [
       { cost: 3000, expObjective: 2800 },
     ],
   },
+  {
+    id: "sanctuaire",
+    name: "Sanctuaire",
+    description: "Bénédiction des anciens : augmente les fragments obtenus en mission.",
+    icon: "shrine",
+    unlockLevel: 14,
+    position: { x: 55, y: 82 },
+    npc: { name: "Prêtresse Hana", role: "Gardienne du sanctuaire" },
+    levels: [
+      { cost: 0, expObjective: 0 },
+      { cost: 1200, expObjective: 1000 },
+      { cost: 3000, expObjective: 2600 },
+      { cost: 6500, expObjective: 6000 },
+      { cost: 12000, expObjective: 11000 },
+    ],
+  },
 ];
 
 export function findBuilding(id: BuildingId): Building {
@@ -403,6 +420,8 @@ export interface BuildingEffects {
   chakraRegenMultiplier: number;
   /** Bonus de statistiques d'équipement (pourcentage). */
   equipmentBonus: number;
+  /** Multiplicateur des fragments obtenus en mission (Sanctuaire). */
+  missionFragmentsMultiplier: number;
 }
 
 /**
@@ -420,6 +439,7 @@ export function computeBuildingEffects(
     questRewardMultiplier: bonus("tour-missions"),
     chakraRegenMultiplier: 1 + 0.15 * lvl("bibliotheque"),
     equipmentBonus: 0.1 * lvl("forge"),
+    missionFragmentsMultiplier: 1 + 0.15 * lvl("sanctuaire"),
   };
 }
 

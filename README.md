@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 75 vérifications passent.
+> (modules purs uniquement, sans dépendance). 76 vérifications passent.
 
 ## Architecture
 
@@ -94,4 +94,4 @@ npm run typecheck  # tsc --noEmit
 - Événement hebdomadaire mondial (rotation par semaine ISO, 4 événements : Brasier, Fortune, Tempêtes, Festival du Village) : bonus globaux d'exp, de ryō, de fragments et de taux de SSR, appliqués aux gains hors-ligne, aux récompenses de missions et aux invocations.
 - Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
-- 5 bâtiments, 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.
+- 6 bâtiments (dont le Sanctuaire, niv. 14 : +15 % de fragments de mission par niveau), 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.

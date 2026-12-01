@@ -40,6 +40,7 @@ const BUILDING_ICONS: Record<BuildingId, { glyph: string; color: string }> = {
   bibliotheque: { glyph: " 巻", color: "#a78bfa" },
   forge: { glyph: " 鍛", color: "#fb923c" },
   echoppe: { glyph: " 市", color: "#34d399" },
+  sanctuaire: { glyph: " 社", color: "#c084fc" },
 };
 
 function formatNumber(n: number): string {

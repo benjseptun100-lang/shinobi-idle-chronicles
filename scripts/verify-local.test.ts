@@ -311,8 +311,8 @@ test("stats : bonus d'équipement appliqués", () => {
   assert.equal(eq.chakra, base.chakra + 25);
 });
 
-test("village : 5 bâtiments, objectifs cohérents", () => {
-  assert.equal(BUILDINGS.length, 5);
+test("village : 6 bâtiments, objectifs cohérents", () => {
+  assert.equal(BUILDINGS.length, 6);
   const dojo = findBuilding("dojo");
   const o1 = buildingObjective(dojo, 0, 0);
   assert.equal(o1.targetLevel, 1);
@@ -1625,6 +1625,24 @@ test("détail des stats : statBreakdown décompose grade/éveil/niveau/affinité
   );
   assert.equal(plain.total.atk, kaen.atk);
   assert.equal(plain.total.hp, kaen.hp);
+});
+
+// --- bâtiment Sanctuaire ------------------------------------------------------
+
+test("sanctuaire : 6e bâtiment (niv. 14), bonus de fragments de missions par niveau", () => {
+  const s = findBuilding("sanctuaire");
+  assert.equal(s.unlockLevel, 14);
+  assert.ok(s.levels.length >= 4);
+  const fx0 = computeBuildingEffects({});
+  assert.equal(fx0.missionFragmentsMultiplier, 1);
+  const fx2 = computeBuildingEffects({ sanctuaire: 2 });
+  assert.ok(Math.abs(fx2.missionFragmentsMultiplier - 1.3) < 1e-9);
+  // les autres effets restent neutres
+  assert.equal(fx2.idleExpMultiplier, 1);
+  // objectif de montée générique
+  const o = buildingObjective(s, 0, 0);
+  assert.equal(o.targetLevel, 1);
+  assert.equal(o.cost, 1200);
 });
 
 // --- démantèlement en fragments ---------------------------------------------
