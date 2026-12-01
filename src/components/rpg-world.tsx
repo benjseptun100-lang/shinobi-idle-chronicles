@@ -16,6 +16,8 @@ import {
   streakRewardFor,
   STREAK_REWARDS,
 } from "../lib/streak.ts";
+import { eventFor, msUntilEventEnd } from "../lib/events.ts";
+import { weekKeyOf } from "../lib/guild-quest.ts";
 import {
   BUILDINGS,
   NPC_QUESTS,
@@ -62,6 +64,8 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const streakClaimable = canClaimStreak(streak, now);
   const cycleLen = STREAK_REWARDS.length;
   const streakDayInCycle = ((streak.count - 1) % cycleLen + cycleLen) % cycleLen + 1;
+  const event = eventFor(now);
+  const eventDaysLeft = Math.max(1, Math.ceil(msUntilEventEnd(now) / 86_400_000));
 
   const questsByBuilding = useMemo(() => {
     const map = new Map<BuildingId, NpcQuest[]>();
@@ -281,6 +285,19 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
+          {/* Événement hebdomadaire */}
+          <div className="rounded-2xl border border-fuchsia-500/30 bg-gradient-to-br from-fuchsia-950/50 to-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">
+                {event.icon} {event.name}
+              </h4>
+              <span className="text-[11px] text-fuchsia-300/80">{weekKeyOf(now)}</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">{event.description}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} (fin de la semaine ISO).
+            </p>
+          </div>
           {/* Série de connexion */}
           <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-950/50 to-slate-900/60 p-4">
             <div className="flex items-baseline justify-between">

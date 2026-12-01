@@ -8,6 +8,7 @@
  */
 
 import type { Element } from "./game.ts";
+import type { EventBonuses } from "./events.ts";
 import type { Stats } from "./rpg.ts";
 import type { TeamSynergy } from "./ninja-progression.ts";
 
@@ -447,14 +448,21 @@ export interface MissionRewards {
 export function missionRewards(
   mission: Mission,
   cleared: string[],
-  rewardMultiplier = 1
+  rewardMultiplier = 1,
+  eventBonus: EventBonuses = {}
 ): MissionRewards {
   const firstClear = !cleared.includes(mission.id);
   const factor = firstClear ? 2 : 1;
   return {
-    exp: Math.floor(mission.rewards.exp * factor * rewardMultiplier),
-    ryo: Math.floor(mission.rewards.ryo * factor * rewardMultiplier),
-    fragments: mission.rewards.fragments * factor,
+    exp: Math.floor(
+      mission.rewards.exp * factor * rewardMultiplier * (1 + (eventBonus.expPct ?? 0) / 100)
+    ),
+    ryo: Math.floor(
+      mission.rewards.ryo * factor * rewardMultiplier * (1 + (eventBonus.ryoPct ?? 0) / 100)
+    ),
+    fragments: Math.floor(
+      mission.rewards.fragments * factor * (1 + (eventBonus.fragmentsPct ?? 0) / 100)
+    ),
     firstClear,
   };
 }

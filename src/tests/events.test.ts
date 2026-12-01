@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+  EVENT_POOL,
+  eventEndsAt,
+  eventExpMultiplier,
+  eventFor,
+  eventRyoMultiplier,
+  eventSsrBonus,
+  msUntilEventEnd,
+} from "../lib/events.ts";
+import { computeIdleGains, createDefaultState, pullGacha } from "../lib/game.ts";
+import { findMission, missionRewards } from "../lib/combat.ts";
+
+describe("événement hebdomadaire", () => {
+  const monday = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
+  const w0 = monday(2026, 0, 5);
+
+  it("tourne de façon déterministe sur la semaine ISO", () => {
+    const ids = new Set<string>();
+    for (let i = 0; i < 4; i++) {
+      const t = w0 + i * 7 * 86_400_000;
+      expect(eventFor(t).id).toBe(eventFor(t).id);
+      ids.add(eventFor(t).id);
+    }
+    expect(ids.size).toBe(EVENT_POOL.length);
+    expect(EVENT_POOL.length).toBe(4);
+  });
+
+  it("se termine lundi prochain à 00:00", () => {
+    const end = new Date(eventEndsAt(w0 + 86_400_000));
+    expect(end.getDay()).toBe(1);
+    expect(end.getHours()).toBe(0);
+    expect(msUntilEventEnd(w0)).toBeGreaterThan(0);
+    expect(msUntilEventEnd(w0)).toBeLessThanOrEqual(7 * 86_400_000);
+  });
+
+  it("applique les bonus aux gains hors-ligne et aux missions", () => {
+    const ev = eventFor(w0);
+    expect(eventExpMultiplier(ev)).toBe(1 + (ev.bonuses.expPct ?? 0) / 100);
+    expect(eventRyoMultiplier(null)).toBe(1);
+    expect(eventSsrBonus(null)).toBe(0);
+
+    const st = { ...createDefaultState(0), lastSeenAt: 0 };
+    const rates = { expPerHour: 100, ryoPerHour: 50 };
+    expect(computeIdleGains(st, rates, 3_600_000, { expPct: 20, ryoPct: 30 })).toMatchObject({
+      exp: 120,
+      ryo: 65,
+    });
+
+    const m = findMission("m1-patrouille");
+    const r = missionRewards(m, [], 1, { expPct: 20, ryoPct: 30, fragmentsPct: 50 });
+    expect(r.exp).toBe(Math.floor(m.rewards.exp * 2 * 1.2));
+    expect(r.ryo).toBe(Math.floor(m.rewards.ryo * 2 * 1.3));
+    expect(r.fragments).toBe(Math.floor(m.rewards.fragments * 2 * 1.5));
+  });
+
+  it("booste le taux de SSR des invocations", () => {
+    const rich = { ...createDefaultState(0), ryo: 10_000 };
+    const roll035 = () => 0.035;
+    const base = pullGacha(rich, roll035);
+    expect(base.outcome.kind === "ninja" && base.outcome.ninja.rarity).toBe("SR");
+    const boosted = pullGacha(rich, roll035, false, 0.02);
+    expect(boosted.outcome.kind === "ninja" && boosted.outcome.ninja.rarity).toBe("SSR");
+  });
+});
