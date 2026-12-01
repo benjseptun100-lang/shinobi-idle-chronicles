@@ -1,5 +1,5 @@
 /**
- * Route API : webhook de facturation VIP.
+ * Fonction Vercel : webhook de facturation VIP.
  * POST /api/webhook — corps : { sessionId, event, at? }.
  *
  * En production, vérifiez la signature du prestataire (en-tête
@@ -7,10 +7,9 @@
  * documenté ici accepte les payloads conformes pour les tests.
  */
 
-import { createServerFileRoute } from "@tanstack/start/server";
-import { validateWebhook, vipActionForEvent } from "../../lib/checkout-core.ts";
+import { validateWebhook, vipActionForEvent } from "../src/lib/checkout-core.ts";
 
-export const Route = createServerFileRoute("/api/webhook").handler(async ({ request }) => {
+export default async function handler(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Méthode non autorisée." }), {
       status: 405,
@@ -43,4 +42,4 @@ export const Route = createServerFileRoute("/api/webhook").handler(async ({ requ
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
-});
+}

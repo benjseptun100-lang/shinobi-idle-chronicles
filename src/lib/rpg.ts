@@ -47,6 +47,8 @@ export interface PlayerTitle {
   label: string;
   /** Niveau du joueur requis. */
   minLevel: number;
+  /** Exploit requis en plus du niveau (succès débloqué, palier codex réclamé, guilde rejointe). */
+  requires?: { achievementId?: string; codexId?: string; inGuild?: boolean };
 }
 
 export const TITLES: PlayerTitle[] = [
@@ -56,15 +58,44 @@ export const TITLES: PlayerTitle[] = [
   { id: "oeil-orage", label: "Œil de l'Orage", minLevel: 20 },
   { id: "ombre-anbu", label: "Ombre de l'Anbu", minLevel: 28 },
   { id: "foudre-kage", label: "Foudre du Kage", minLevel: 40 },
+  { id: "champion-guilde", label: "Champion de Guilde", minLevel: 1, requires: { inGuild: true } },
+  { id: "collectionneur", label: "Collectionneur Émérite", minLevel: 1, requires: { codexId: "c-8" } },
+  { id: "lame-eternelle", label: "Lame Éternelle", minLevel: 1, requires: { achievementId: "star-5" } },
+  { id: "legende-village", label: "Légende du Village", minLevel: 1, requires: { codexId: "c-16" } },
 ];
 
 export function findTitle(id: string): PlayerTitle | undefined {
   return TITLES.find((t) => t.id === id);
 }
 
-/** Titres accessibles au niveau donné. */
+/** Titres accessibles au niveau donné (sans tenir compte des exploits). */
 export function unlockedTitles(level: number): PlayerTitle[] {
   return TITLES.filter((t) => level >= t.minLevel);
+}
+
+export interface TitleContext {
+  /** Succès débloqués. */
+  achievements: string[];
+  /** Paliers de codex réclamés. */
+  codexClaimed: string[];
+  /** Vrai si le joueur a rejoint une guilde. */
+  inGuild: boolean;
+}
+
+/** Vrai si le titre est débloqué (niveau + exploit éventuel). */
+export function titleUnlocked(t: PlayerTitle, level: number, ctx: TitleContext): boolean {
+  if (level < t.minLevel) return false;
+  const r = t.requires;
+  if (!r) return true;
+  if (r.achievementId && !ctx.achievements.includes(r.achievementId)) return false;
+  if (r.codexId && !ctx.codexClaimed.includes(r.codexId)) return false;
+  if (r.inGuild && !ctx.inGuild) return false;
+  return true;
+}
+
+/** Titres effectivement disponibles pour un joueur (niveau + exploits). */
+export function availableTitles(level: number, ctx: TitleContext): PlayerTitle[] {
+  return TITLES.filter((t) => titleUnlocked(t, level, ctx));
 }
 
 export function rankForLevel(level: number): Rank {

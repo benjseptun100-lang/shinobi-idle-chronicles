@@ -1,5 +1,5 @@
 /**
- * Route API : guildes persistées.
+ * Fonction Vercel : guildes persistées.
  * GET  /api/guilds?guild=<id>              -> état d'une guilde
  * GET  /api/guilds                          -> classement des guildes
  * POST /api/guilds { guildId, action, contribution } -> join / leave / contribute
@@ -10,21 +10,20 @@
  * les guildes embarquées (`SAMPLE_GUILDS`) pour le développement local.
  */
 
-import { createServerFileRoute } from "@tanstack/start/server";
 import {
   SAMPLE_GUILDS,
   addContribution,
   guildTotalContribution,
   leaderboard,
   type Guild,
-} from "../../lib/guilds.ts";
+} from "../src/lib/guilds.ts";
 import {
   reconcileMembership,
   serverContributionOf,
   toDomainGuild,
   validateServerGuild,
   type ServerGuild,
-} from "../../lib/guilds-server.ts";
+} from "../src/lib/guilds-server.ts";
 
 /** Accès base : à remplacer par le client PostgreSQL en production. */
 async function withDatabase<T>(fn: null | (() => Promise<T> | T), fallback: () => T): Promise<T> {
@@ -44,7 +43,7 @@ function serializeGuild(guild: Guild): ServerGuild {
   };
 }
 
-export const Route = createServerFileRoute("/api/guilds").handler(async ({ request }) => {
+export default async function handler(request: Request): Promise<Response> {
   const url = new URL(request.url);
 
   // --- GET : état d'une guilde ou classement complet ------------------------
@@ -163,6 +162,4 @@ export const Route = createServerFileRoute("/api/guilds").handler(async ({ reque
     status: 405,
     headers: { "Content-Type": "application/json" },
   });
-});
-
-export { validateServerGuild };
+}

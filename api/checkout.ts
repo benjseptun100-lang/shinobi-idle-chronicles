@@ -1,5 +1,5 @@
 /**
- * Route API : création d'une session de paiement VIP.
+ * Fonction Vercel : création d'une session de paiement VIP.
  * POST /api/checkout — corps : { plan, successUrl, cancelUrl }.
  *
  * Mode démo (aucune clé prestataire configurée) : la session renvoie
@@ -7,11 +7,10 @@
  * SDK Stripe (ou équivalent) avec la clé secrète lue côté serveur.
  */
 
-import { createServerFileRoute } from "@tanstack/start/server";
-import { VIP_PLAN } from "../../lib/payments.ts";
-import { buildSession, billingDescription, validateCheckoutRequest } from "../../lib/checkout-core.ts";
+import { VIP_PLAN } from "../src/lib/payments.ts";
+import { buildSession, billingDescription, validateCheckoutRequest } from "../src/lib/checkout-core.ts";
 
-export const Route = createServerFileRoute("/api/checkout").handler(async ({ request }) => {
+export default async function handler(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Méthode non autorisée." }), {
       status: 405,
@@ -52,4 +51,4 @@ export const Route = createServerFileRoute("/api/checkout").handler(async ({ req
     }),
     { status: 200, headers: { "Content-Type": "application/json" } }
   );
-});
+}
