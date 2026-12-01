@@ -6,8 +6,8 @@ même hors-ligne (gains idle plafonnés à 8 heures).
 
 ## Stack technique
 
-- **TanStack Start v1** (React 19, SSR/Edge) avec Vite
-- **@tanstack/react-router** : routes racine (`src/routes/__root.tsx`) et page de jeu (`src/routes/index.tsx`)
+- **React 19** avec Vite (SPA côté client, montage `src/main.tsx` -> `src/App.tsx`)
+- **Fonctions serverless Vercel** (`api/*.ts`) : endpoints `/api/*` (web Request/Response)
 - **Tailwind CSS v4** (`src/styles.css`)
 - **Vitest** pour les tests
 - **zod** pour la validation des sauvegardes
@@ -48,11 +48,11 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
 | `src/lib/guilds-server.ts` | Guildes en ligne : DTO serveur, réconciliation locale/serveur (max des contributions), vues agrégées |
 | `src/lib/balance-config.ts` | Préréglages de gacha (standard, généreux, difficile) avec validation automatique des incohérences |
-| `src/routes/api/guilds.ts` | Route serveur /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
-| `src/routes/api/leaderboard.ts` | Route serveur /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
+| `api/guilds.ts` | Fonction Vercel /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
+| `api/leaderboard.ts` | Fonction Vercel /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
 | `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils, niveaux/exp, talents et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
-| `src/routes/api/checkout.ts` | Route serveur POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
-| `src/routes/api/webhook.ts` | Route serveur POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
+| `api/checkout.ts` | Fonction Vercel POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
+| `api/webhook.ts` | Fonction Vercel POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
 | `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, démantèlement en fragments d'invocation (base selon la rareté, +2 par niveau), amélioration des articles (5 niveaux, +10 % de bonus par niveau), gestion des quatre emplacements |
 | `src/components/combat-arena.tsx` | Arène de combat : sélection de missions, six options de tour, barres de vie et de chakra, journal animé, écrans de victoire et de défaite |
 | `src/components/leaderboard-panel.tsx` | Classement global : score de puissance détaillé, ligue, rang mondial, personnalisation (avatar, couleur, titre) |

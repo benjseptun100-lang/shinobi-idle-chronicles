@@ -4,7 +4,7 @@
  * Logique pure et testable : validation des requêtes de session,
  * construction des sessions, validation des webhooks et correspondance
  * entre événements de facturation et actions VIP. Les routes API
- * (`src/routes/api/`) délèguent ici ; l'appel réel au prestataire
+ * (`api/`) délèguent ici ; l'appel réel au prestataire
  * (Stripe ou équivalent) s'injecte dans `buildSession`.
  */
 
