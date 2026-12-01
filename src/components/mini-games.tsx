@@ -1,15 +1,19 @@
 /**
  * Mini-jeux ninja : Réflexe, Sceau du parchemin, Lancer de shuriken,
- * Parade du sabre et Pont de corde. Règles de scoring : `lib/mini-games.ts`.
+ * Parade du sabre, Pont de corde et Énigme du Sage.
+ * Règles de scoring : `lib/mini-games.ts`.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import {
+  ENIGME_POOL,
+  ENIGME_ROUNDS,
   MINI_GAMES,
   PONT_ROUNDS,
   REFLEXE_SUCCESS_MS,
   SHURIKEN_DURATION_MS,
+  type EnigmeQuestion,
   type MiniGameId,
 } from "../lib/mini-games.ts";
 
@@ -33,6 +37,7 @@ export default function MiniGames({ game }: { game: UseGameProgress }) {
         <MiniGameShuriken game={game} />
         <MiniGameParade game={game} />
         <MiniGamePont game={game} />
+        <MiniGameEnigme game={game} />
       </div>
       <p className="text-xs text-slate-500">
         Records :{" "}
@@ -512,6 +517,111 @@ function MiniGamePont({ game }: { game: UseGameProgress }) {
           {phase === "playing" ? "Lâcher !" : phase === "done" ? "Rejouer" : "Commencer"}
         </button>
       </div>
+      {result && <p className="mt-2 text-xs text-amber-300 animate-fade-in">{result}</p>}
+    </div>
+  );
+}
+
+// --- Énigme du Sage -----------------------------------------------------------
+
+function MiniGameEnigme({ game }: { game: UseGameProgress }) {
+  const [phase, setPhase] = useState<"idle" | "playing" | "done">("idle");
+  const [questions, setQuestions] = useState<EnigmeQuestion[]>([]);
+  const [index, setIndex] = useState(0);
+  const [correct, setCorrect] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+
+  const start = () => {
+    const shuffled = [...ENIGME_POOL].sort(() => Math.random() - 0.5).slice(0, ENIGME_ROUNDS);
+    setQuestions(shuffled);
+    setIndex(0);
+    setCorrect(0);
+    setPicked(null);
+    setResult(null);
+    setPhase("playing");
+  };
+
+  const answer = (i: number) => {
+    if (picked !== null || phase !== "playing" || questions.length === 0) return;
+    setPicked(i);
+    const ok = i === questions[index].correct;
+    const newCorrect = correct + (ok ? 1 : 0);
+    window.setTimeout(() => {
+      const next = index + 1;
+      if (next >= questions.length) {
+        setPhase("done");
+        const r = game.actions.finishMiniGame("enigme", newCorrect, questions.length);
+        setResult(
+          r
+            ? `${newCorrect}/${questions.length} bonnes réponses · +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.isRecord ? " · NOUVEAU RECORD" : ""}`
+            : "Partie terminée."
+        );
+      } else {
+        setIndex(next);
+        setPicked(null);
+        setCorrect(newCorrect);
+      }
+    }, 700);
+  };
+
+  const def = MINI_GAMES.find((m) => m.id === "enigme") ?? MINI_GAMES[5];
+  const q = questions[index];
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h4 className="font-semibold">{def.name}</h4>
+        <span className="text-[11px] text-slate-500">
+          Record :{" "}
+          {game.save.miniGames.enigme !== undefined
+            ? `${game.save.miniGames.enigme}/${ENIGME_ROUNDS}`
+            : "—"}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-slate-400">{def.description}</p>
+      {phase === "playing" && q ? (
+        <div className="mt-3">
+          <p className="text-xs text-slate-500">
+            Question {index + 1}/{questions.length} · {correct} bonne(s)
+          </p>
+          <p className="mt-1 text-sm font-medium">{q.q}</p>
+          <div className="mt-2 grid gap-1.5">
+            {q.answers.map((a, i) => {
+              const isPicked = picked === i;
+              const isCorrect = picked !== null && i === q.correct;
+              return (
+                <button
+                  key={i}
+                  onClick={() => answer(i)}
+                  disabled={picked !== null}
+                  className={
+                    "rounded-lg px-3 py-1.5 text-left text-xs transition-colors " +
+                    (isCorrect
+                      ? "bg-emerald-600/70 text-white"
+                      : isPicked
+                        ? "bg-rose-600/70 text-white"
+                        : "bg-slate-800 hover:bg-slate-700")
+                  }
+                >
+                  {a}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 flex items-center justify-between">
+          <span className="text-[11px] text-slate-500">
+            {ENIGME_ROUNDS} questions tirées au sort dans la banque du Sage
+          </span>
+          <button
+            onClick={start}
+            className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+          >
+            {phase === "done" ? "Rejouer" : "Commencer"}
+          </button>
+        </div>
+      )}
       {result && <p className="mt-2 text-xs text-amber-300 animate-fade-in">{result}</p>}
     </div>
   );
