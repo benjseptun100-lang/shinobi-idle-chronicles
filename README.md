@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 66 vérifications passent.
+> (modules purs uniquement, sans dépendance). 68 vérifications passent.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ npm run typecheck  # tsc --noEmit
 | --- | --- |
 | `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments, bannière à taux up avec vedette hebdomadaire, doublons convertis en fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
 | `src/lib/rpg.ts` | Rangs de shinobi, statistiques (niveaux d'équipement et bonus de set inclus), bâtiments du village (objectifs par niveau), 10 quêtes PNJ déverrouillées par niveau et par prérequis |
-| `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 8 missions rang D à S, six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
+| `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 10 missions rang D à S (dont boss Kage des Ombres niv. 34), six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
 | `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
@@ -65,7 +65,7 @@ npm run typecheck  # tsc --noEmit
 
 1. [x] Carte interactive du village : objectifs de bâtiments et quêtes PNJ déverrouillées par niveau ; cadrage de l'illustration corrigé (viewBox 4:3, aucune déformation).
 2. [x] Rangs, équipement et gains hors-ligne : rangs, idle et équipement livrés ; coffre VIP branché au hook.
-6. [x] Combats de missions : affinités élémentaires, 8 missions rang D à S (niveaux 1 à 30), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
+6. [x] Combats de missions : affinités élémentaires, 10 missions rang D à S (niveaux 1 à 34, dont le boss Kage des Ombres), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
 7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades, évolution et éveil des ninjas (jusqu'à 3 éveils au-delà de 5★, bonus d'affinité à chaque évolution/éveil, bandeau animé), niveaux de ninja (exp des missions, +2 % par niveau), bannière d'invocation à taux up (vedette hebdomadaire, doublons = fragments), inventaire à quatre emplacements avec amélioration (5 niveaux) et bonus de set, rang d'affinité E à S, personnalisation (avatar, couleur, titres), classement global avec ligues.
 3. [x] Mini-jeux : cinq jeux avec records sauvegardés et animations (fade-in, pop, shake) : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde ; respect de `prefers-reduced-motion`.
 4. [x] Marché / Échoppe : achat/vente sur quatre emplacements (arme, artefact, tenue, talisman).
@@ -85,6 +85,7 @@ npm run typecheck  # tsc --noEmit
 - 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.
 - Chaque ninja a 5 talents achetables en fragments (Voie du fer, Peau de pierre, Chakra profond, Jutsu affûté, Voie du Kage).
 - Boss de guilde hebdomadaire (rotation ISO) : les victoires de missions des membres infligent des dégâts ; récompense de guilde à PV = 0.
-- 8 missions de combat rang D à S, du niveau 1 au niveau 30, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
+- 10 missions de combat rang D à S, du niveau 1 au niveau 34, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
+- Entraînement au dojo : séances payantes en ryō (200 ryō/séance) offrant +75 exp de ninja à chaque membre du groupe actif (boutons ×1/×5 dans le Hub).
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 5 bâtiments, 6 rangs, 5 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.
