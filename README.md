@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 70 vérifications passent.
+> (modules purs uniquement, sans dépendance). 71 vérifications passent.
 
 ## Architecture
 
@@ -42,6 +42,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/guild-boss.ts` | Boss de guilde hebdomadaire : rotation par semaine ISO, dégâts = 100 + 25 × niveau par victoire de mission, récompense réclamable une fois quand PV = 0 |
 | `src/lib/streak.ts` | Série de connexion : jours consécutifs (clé de jour locale), remise à zéro après un trou, bonus réclamable une fois par jour sur un cycle de 7 jours (exp, ryō, fragments) |
 | `src/lib/events.ts` | Événement hebdomadaire mondial : rotation déterministe par semaine ISO (4 événements), bonus globaux d'exp, ryō, fragments et taux de SSR appliqués aux gains hors-ligne, missions et invocations |
+| `src/lib/codex.ts` | Codex de collection : 7 paliers évalués sur les ninjas possédés et leurs grades (4/8/12/16 ninjas, tous les SSR, 3 puis 5 ninjas 5★), réclamables une fois pour leurs récompenses |
 | `src/lib/checkout-core.ts` | Noyau du tunnel VIP : validation des requêtes, sessions, webhooks, actions (pur et testable) |
 | `src/lib/guilds.ts` | Guildes : adhésion, contributions, bonus de guilde (1 % par membre, plafonné à 10 %), classements |
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
@@ -60,7 +61,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
 | `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
 | `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, événement hebdomadaire, série de connexion, quêtes du jour et journal de quêtes |
-| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, guildes (quête et boss hebdomadaires) et succès |
+| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, guildes (quête et boss hebdomadaires), succès et codex de collection |
 | `src/components/mini-games.tsx` | Cinq mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde |
 
 ## Roadmap
@@ -91,5 +92,6 @@ npm run typecheck  # tsc --noEmit
 - Entraînement au dojo : séances payantes en ryō (200 ryō/séance) offrant +75 exp de ninja à chaque membre du groupe actif (boutons ×1/×5 dans le Hub).
 - Série de connexion : 🔥 bonus quotidien réclamable une fois par jour, sur un cycle de 7 jours (jusqu'à 1 000 exp, 1 500 ryō et 50 fragments le jour 7) ; la série repart à 1 après un jour manqué.
 - Événement hebdomadaire mondial (rotation par semaine ISO, 4 événements : Brasier, Fortune, Tempêtes, Festival du Village) : bonus globaux d'exp, de ryō, de fragments et de taux de SSR, appliqués aux gains hors-ligne, aux récompenses de missions et aux invocations.
+- Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 5 bâtiments, 6 rangs, 5 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.

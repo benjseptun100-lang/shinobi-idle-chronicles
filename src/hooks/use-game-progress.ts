@@ -38,6 +38,7 @@ import {
   claimAchievement,
   evaluateAchievements,
 } from "../lib/achievements.ts";
+import { CODEX_MILESTONES, claimCodex, type CodexContext } from "../lib/codex.ts";
 import {
   claimGuildQuest,
   guildQuestFor,
@@ -129,6 +130,7 @@ export interface UseGameProgress {
     claimQuestById: (questId: string) => boolean;
     claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
     claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
@@ -440,6 +442,28 @@ export function useGameProgress(): UseGameProgress {
             const player = addFragments(withRyo, a.rewards.fragments);
             rewards = a.rewards;
             return { ...s, player, achievements };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimCodexById: (id) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const m = CODEX_MILESTONES.find((x) => x.id === id);
+            if (!m) return s;
+            const ctx: CodexContext = {
+              ownedIds: s.player.ninjas,
+              grades: Object.fromEntries(s.player.ninjas.map((n) => [n, gradeOf(s.player, n)])),
+            };
+            const codex = claimCodex(s.codex, ctx, id);
+            const { state: leveled } = gainExp(s.player, m.rewards.exp);
+            const withRyo = addRyo(leveled, m.rewards.ryo);
+            const player = addFragments(withRyo, m.rewards.fragments);
+            rewards = m.rewards;
+            return { ...s, player, codex };
           } catch {
             return s;
           }
