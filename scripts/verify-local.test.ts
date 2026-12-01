@@ -38,6 +38,7 @@ import {
   findQuest,
   isQuestComplete,
   questAvailability,
+  questRewardPreview,
   rankForLevel,
   recordQuestEvent,
   setProgress,
@@ -355,6 +356,39 @@ test("quêtes : niveaux de déverrouillage croissants", () => {
   assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
 });
 
+test("quêtes avancées q11-q14 : chaînage niv. 24-30, fragments et objets en récompense", () => {
+  assert.equal(NPC_QUESTS.length, 14);
+  const q11 = findQuest("q11-ligue-ombres");
+  const q12 = findQuest("q12-forge-legendes");
+  const q13 = findQuest("q13-duel-anbu");
+  const q14 = findQuest("q14-voie-kage");
+  assert.equal(q11.unlockLevel, 24);
+  assert.equal(q11.requires, "q10-serment-kage");
+  assert.equal(q12.unlockLevel, 26);
+  assert.equal(q12.requires, "q11-ligue-ombres");
+  assert.equal(q13.unlockLevel, 28);
+  assert.equal(q14.unlockLevel, 30);
+  assert.equal(q14.requires, "q13-duel-anbu");
+  assert.equal(q14.rewards.fragments, 200);
+  assert.equal(q14.rewards.itemId, "talisman-kage");
+
+  // réclamation : les fragments suivent le multiplicateur de récompense
+  const quests = {
+    ...createQuestProgress(),
+    active: { "q14-voie-kage": 12 },
+    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 12 },
+  };
+  const r = claimQuest(q14, quests, 1);
+  assert.equal(r.fragments, 200);
+  assert.equal(r.itemId, "talisman-kage");
+  assert.ok(r.quests.completed.includes("q14-voie-kage"));
+  const r2 = claimQuest(q14, quests, 1.2);
+  assert.equal(r2.fragments, 240);
+  assert.equal(r2.exp, 12_000);
+  assert.equal(questRewardPreview(q11, 1).fragments, 60);
+  assert.equal(questRewardPreview(findQuest("q10-serment-kage"), 1).fragments, 0);
+});
+
 // --- market.ts --------------------------------------------------------------
 
 test("échoppe : le stock exclut les articles VIP", () => {
@@ -481,7 +515,7 @@ test("équibrage : espérance SSR et rapport sans incohérence", () => {
   assert.equal(cumulativeExpForLevel(2), 60);
   const report = balanceReport();
   assert.deepEqual(report.warnings, []);
-  assert.equal(report.questCount, 10);
+  assert.equal(report.questCount, NPC_QUESTS.length);
   const fresh = createDefaultState(0);
   assert.equal(contentCompletion(fresh), 0);
   const collector = { ...fresh, ninjas: NINJAS.map((n) => n.id) };

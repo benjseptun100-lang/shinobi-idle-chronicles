@@ -118,7 +118,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
     if (actions.claimQuestById(quest.id)) {
       const r = questRewardPreview(quest, effects.questRewardMultiplier);
       showToast(
-        `Quête « ${quest.title} » terminée : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.itemId ? ", objet obtenu" : ""}.`
+        `Quête « ${quest.title} » terminée : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.fragments ? `, +${r.fragments} fragments` : ""}${r.itemId ? ", objet obtenu" : ""}.`
       );
     }
   };
@@ -606,7 +606,8 @@ function QuestRow({
           onClick={() => onClaim(quest)}
           className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-500 transition-colors"
         >
-          Réclamer (+{formatNumber(rewards.exp)} exp, +{formatNumber(rewards.ryo)} ryō)
+          Réclamer (+{formatNumber(rewards.exp)} exp, +{formatNumber(rewards.ryo)} ryō
+          {rewards.fragments ? `, +${rewards.fragments} frag.` : ""})
         </button>
       )}
 
