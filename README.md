@@ -23,7 +23,7 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 71 vérifications passent.
+> (modules purs uniquement, sans dépendance). 72 vérifications passent.
 
 ## Architecture
 
@@ -53,11 +53,11 @@ npm run typecheck  # tsc --noEmit
 | `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils, niveaux/exp, talents et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
 | `src/routes/api/checkout.ts` | Route serveur POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
 | `src/routes/api/webhook.ts` | Route serveur POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
-| `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, amélioration des articles (5 niveaux, +10 % de bonus par niveau), gestion des quatre emplacements |
+| `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, démantèlement en fragments d'invocation (base selon la rareté, +2 par niveau), amélioration des articles (5 niveaux, +10 % de bonus par niveau), gestion des quatre emplacements |
 | `src/components/combat-arena.tsx` | Arène de combat : sélection de missions, six options de tour, barres de vie et de chakra, journal animé, écrans de victoire et de défaite |
 | `src/components/leaderboard-panel.tsx` | Classement global : score de puissance détaillé, ligue, rang mondial, personnalisation (avatar, couleur, titre) |
 | `src/components/ninja-portrait.tsx` | Portrait SVG de ninja par élément, cadré sans déformation, anneau de rareté |
-| `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement et vente |
+| `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement, amélioration, vente et démantèlement en fragments |
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
 | `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
 | `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, événement hebdomadaire, série de connexion, quêtes du jour et journal de quêtes |
@@ -81,7 +81,7 @@ npm run typecheck  # tsc --noEmit
 - Chaque ninja progresse en niveau (1 à 30) grâce à l’exp des missions (+2 % de statistiques par niveau).
 - Groupe actif de trois ninjas : le meneur prête son élément et son jutsu, les partenaires déclenchent l'assaut de groupe, et les éléments distincts offrent une synergie d'attaque.
 - Six options de combat : attaque, jutsu, concentration (chakra et garde), sutra de soin (2 par combat), esquive (60 %), assaut de groupe (1 par combat).
-- Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles : amélioration payante jusqu'au niveau 5 (+10 % de bonus par niveau) et 4 bonus de set (2 pièces équipées).
+- Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles : amélioration payante jusqu'au niveau 5 (+10 % de bonus par niveau), 4 bonus de set (2 pièces équipées) et démantèlement des articles non équipés en fragments d'invocation (5/15/40 selon la rareté, +2 par niveau) pour financer évolutions, éveils et talents.
 - Personnalisation : avatar, couleur d'accent et six titres déverrouillés par niveau.
 - Classement global : score de puissance détaillé, cinq ligues, rang mondial fusionné avec les rivaux.
 - 10 quêtes PNJ, du niveau 1 au niveau 22, avec chaînes de prérequis et récompenses d'équipement.

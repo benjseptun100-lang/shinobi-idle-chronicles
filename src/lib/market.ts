@@ -7,7 +7,7 @@
  * il s'obtient uniquement via le coffre VIP.
  */
 
-import { addRyo, type PlayerState } from "./game.ts";
+import { addFragments, addRyo, type PlayerState } from "./game.ts";
 import { EQUIPMENT, MAX_ITEM_LEVEL, type Equipment, type Equipped } from "./rpg.ts";
 
 /** La vente restitue 50 % du prix d'achat. */
@@ -126,7 +126,11 @@ export function equipItem(
   if (!equipment.owned.includes(itemId)) {
     throw new Error("Article non possédé.");
   }
-  return { owned: equipment.owned, equipped: { ...equipment.equipped, [item.slot]: itemId } };
+  return {
+    owned: equipment.owned,
+    equipped: { ...equipment.equipped, [item.slot]: itemId },
+    levels: equipment.levels,
+  };
 }
 
 /** Retire l'article équipé sur un emplacement. */
@@ -134,7 +138,11 @@ export function unequipSlot(
   equipment: OwnedEquipment,
   slot: Equipment["slot"]
 ): OwnedEquipment {
-  return { owned: equipment.owned, equipped: { ...equipment.equipped, [slot]: null } };
+  return {
+    owned: equipment.owned,
+    equipped: { ...equipment.equipped, [slot]: null },
+    levels: equipment.levels,
+  };
 }
 
 export interface SellResult {
@@ -166,6 +174,56 @@ export function sellItem(
   delete levels[itemId];
   return {
     player: addRyo(player, gained),
+    equipment: {
+      owned: equipment.owned.filter((id) => id !== itemId),
+      equipped: equipment.equipped,
+      levels,
+    },
+    gained,
+  };
+}
+
+/** Fragments de base obtenus en démantelant un article, selon sa rareté. */
+export const DISMANTLE_FRAGMENTS: Record<Equipment["rarity"], number> = {
+  commun: 5,
+  rare: 15,
+  epique: 40,
+};
+
+/** Fragments obtenus en démantelant : base de rareté + 2 par niveau d'amélioration. */
+export function dismantleFragments(item: Equipment, level = 0): number {
+  return DISMANTLE_FRAGMENTS[item.rarity] + Math.max(0, level) * 2;
+}
+
+export interface DismantleResult {
+  player: PlayerState;
+  equipment: OwnedEquipment;
+  /** Fragments d'invocation obtenus. */
+  gained: number;
+}
+
+/**
+ * Démantèle un article possédé en fragments d'invocation (source alternative
+ * pour l'évolution/éveil et les talents) : interdit s'il est équipé.
+ */
+export function dismantleItem(
+  player: PlayerState,
+  equipment: OwnedEquipment,
+  itemId: string
+): DismantleResult {
+  const item = findItem(itemId);
+  if (!equipment.owned.includes(itemId)) {
+    throw new Error("Article non possédé.");
+  }
+  if (Object.values(equipment.equipped).includes(itemId)) {
+    throw new Error("Déséquipez l'article avant de le démanteler.");
+  }
+  const level = equipment.levels[itemId] ?? 0;
+  const gained = dismantleFragments(item, level);
+  const levels = { ...equipment.levels };
+  delete levels[itemId];
+  return {
+    player: addFragments(player, gained),
     equipment: {
       owned: equipment.owned.filter((id) => id !== itemId),
       equipped: equipment.equipped,

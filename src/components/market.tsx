@@ -4,7 +4,7 @@
 
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import { EQUIPMENT, MAX_ITEM_LEVEL, SET_BONUSES, SLOTS, SLOT_INFO, setProgress } from "../lib/rpg.ts";
-import { enhanceCost, sellPrice, shopStock } from "../lib/market.ts";
+import { dismantleFragments, enhanceCost, sellPrice, shopStock } from "../lib/market.ts";
 
 type Rarity = "commun" | "rare" | "epique";
 
@@ -209,6 +209,22 @@ export default function Market({ game }: { game: UseGameProgress }) {
                         className="rounded-lg bg-rose-600/80 px-2.5 py-1 text-[11px] font-medium hover:bg-rose-500 transition-colors"
                       >
                         Vendre {formatNumber(sellPrice(item))}
+                      </button>
+                    )}
+                    {!isEquipped && (
+                      <button
+                        onClick={() => {
+                          const gained = actions.dismantleEquipment(item.id);
+                          if (gained !== null) {
+                            window.alert(
+                              `« ${item.name} » démantelé : +${gained} fragments d'invocation (évolution, éveil, talents).`
+                            );
+                          }
+                        }}
+                        title="Convertir l'article en fragments d'invocation"
+                        className="rounded-lg bg-indigo-600/80 px-2.5 py-1 text-[11px] font-medium hover:bg-indigo-500 transition-colors"
+                      >
+                        Démanteler (+{dismantleFragments(item, lvl)} frag.)
                       </button>
                     )}
                   </div>

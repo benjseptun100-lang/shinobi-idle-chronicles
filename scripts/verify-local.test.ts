@@ -44,9 +44,13 @@ import {
   startQuest,
 } from "../src/lib/rpg.ts";
 import {
+  DISMANTLE_FRAGMENTS,
   buyItem,
+  dismantleFragments,
+  dismantleItem,
   enhanceCost,
   enhanceItem,
+  equipItem,
   sellItem,
   shopStock,
   unequipSlot,
@@ -1534,4 +1538,36 @@ test("codex : paliers de collection, progression et réclamation unique", () => 
   assert.ok(st2.filter((x) => !x.met).every((x) => !x.claimed));
   assert.ok(st2.find((x) => x.milestone.id === "c-16")!.met);
   assert.ok(st2.find((x) => x.milestone.id === "c-g5-5")!.met);
+});
+
+// --- démantèlement en fragments ---------------------------------------------
+
+test("démantèlement : fragments selon rareté et niveau, interdit si équipé", () => {
+  assert.equal(DISMANTLE_FRAGMENTS.commun, 5);
+  assert.equal(DISMANTLE_FRAGMENTS.rare, 15);
+  assert.equal(DISMANTLE_FRAGMENTS.epique, 40);
+  assert.equal(dismantleFragments({ id: "x", name: "x", slot: "arme", rarity: "rare", bonuses: {}, price: 100 } as never, 3), 15 + 6);
+
+  const empty: OwnedEquipment = { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null }, levels: {} };
+  const rich = { ...createDefaultState(0), ryo: 100_000 };
+  const b = buyItem(rich, empty, "katana-brume"); // rare, auto-équipé à l'achat
+  const withLevel = enhanceItem(b.player, b.equipment, "katana-brume"); // +1 niveau
+  assert.equal(withLevel.equipment.levels["katana-brume"], 1);
+
+  // démanteler un article équipé est interdit
+  assert.throws(() => dismantleItem(withLevel.player, withLevel.equipment, "katana-brume"));
+
+  // équiper/déséquiper conserve les niveaux d'amélioration
+  const requipped = equipItem(unequipSlot(withLevel.equipment, "arme"), "katana-brume");
+  assert.equal(requipped.levels["katana-brume"], 1);
+
+  // démantèlement : 15 (rare) + 2 x niveau 1 = 17 fragments, article retiré
+  const unequipped = unequipSlot(withLevel.equipment, "arme");
+  const d = dismantleItem(withLevel.player, unequipped, "katana-brume");
+  assert.equal(d.gained, 17);
+  assert.equal(d.player.fragments, withLevel.player.fragments + 17);
+  assert.ok(!d.equipment.owned.includes("katana-brume"));
+  assert.equal(d.equipment.levels["katana-brume"], undefined);
+  assert.throws(() => dismantleItem(d.player, d.equipment, "katana-brume")); // plus possédé
+  assert.throws(() => dismantleItem(rich, empty, "kunai")); // non possédé
 });
