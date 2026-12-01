@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
+import { ART } from "../assets/art.ts";
 import { findNinja, NINJAS } from "../lib/game.ts";
 import { computeStats, type Stats } from "../lib/rpg.ts";
 import { teamSynergy } from "../lib/ninja-progression.ts";
@@ -108,15 +109,23 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
           {/* Ennemi */}
           <section className="rounded-2xl border border-rose-900/60 bg-slate-900/60 p-4">
             <div className="flex items-center gap-3">
-              <div
-                className="flex h-16 w-16 items-center justify-center rounded-xl text-3xl font-bold"
-                style={{
-                  background: `linear-gradient(160deg, ${ELEMENT_INFO[mission.enemy.element].color}33, #0f172a)`,
-                  color: ELEMENT_INFO[mission.enemy.element].color,
-                }}
-              >
-                {mission.enemy.glyph}
-              </div>
+              {ART.enemies[mission.id] ? (
+                <img
+                  src={ART.enemies[mission.id]}
+                  alt={mission.enemy.name}
+                  className="h-16 w-16 rounded-xl border border-rose-900/60 object-cover"
+                />
+              ) : (
+                <div
+                  className="flex h-16 w-16 items-center justify-center rounded-xl text-3xl font-bold"
+                  style={{
+                    background: `linear-gradient(160deg, ${ELEMENT_INFO[mission.enemy.element].color}33, #0f172a)`,
+                    color: ELEMENT_INFO[mission.enemy.element].color,
+                  }}
+                >
+                  {mission.enemy.glyph}
+                </div>
+              )}
               <div className="flex-1">
                 <p className="flex items-center gap-2 font-semibold">
                   {combat.enemy.name}

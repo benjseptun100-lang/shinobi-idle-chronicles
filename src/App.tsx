@@ -5,6 +5,7 @@ import Market from "./components/market.tsx";
 import CombatArena from "./components/combat-arena.tsx";
 import LeaderboardPanel from "./components/leaderboard-panel.tsx";
 import { useGameProgress } from "./hooks/use-game-progress.ts";
+import { ART } from "./assets/art.ts";
 import {
   createVipCheckout,
   isVipActive,
@@ -12,7 +13,7 @@ import {
   type CheckoutConfig,
 } from "./lib/payments.ts";
 
-export default function App() {
+function GamePage() {
   const game = useGameProgress();
   const [tab, setTab] = useState<
     "village" | "missions" | "hub" | "echoppe" | "classement" | "vip"
@@ -58,6 +59,14 @@ export default function App() {
 
   return (
     <div>
+      {/* Bannière : L'Ombre contre le monde shinobi */}
+      <section className="mb-4 overflow-hidden rounded-2xl border border-slate-800">
+        <img
+          src={ART.banner}
+          alt="L'Ombre contre le monde shinobi"
+          className="h-40 w-full object-cover sm:h-56"
+        />
+      </section>
       {game.idleReport && (game.idleReport.exp > 0 || game.idleReport.ryo > 0) && (
         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm animate-fade-in">
           Bienvenue, {game.save.player.pseudo}. Pendant votre absence, vous avez gagné{" "}
@@ -147,6 +156,31 @@ export default function App() {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-3">
+            <img
+              src={ART.hero}
+              alt=""
+              className="h-9 w-9 rounded-full border border-amber-500/40 object-cover"
+            />
+            <span className="text-lg font-semibold tracking-tight">
+              Shinobi <span className="text-amber-400">Idle Chronicles</span>
+            </span>
+          </div>
+          <span className="text-xs text-slate-400">L'Ombre contre le monde shinobi</span>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-4">
+        <GamePage />
+      </main>
     </div>
   );
 }

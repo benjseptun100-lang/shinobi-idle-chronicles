@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
+import { ART } from "../assets/art.ts";
 import {
   dailyProgress,
   dailyQuestsFor,
@@ -126,6 +127,14 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
   return (
     <div className="space-y-4">
+      {/* Le village au crépuscule */}
+      <section className="overflow-hidden rounded-2xl border border-slate-800">
+        <img
+          src={ART.village}
+          alt="Le village au crépuscule"
+          className="h-36 w-full object-cover sm:h-48"
+        />
+      </section>
       {/* Bandeau d'état */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
