@@ -80,6 +80,13 @@ import {
   rollGuildBoss,
 } from "../lib/guild-boss.ts";
 import {
+  canClaimStreak,
+  claimStreak,
+  rollStreak,
+  streakRewardFor,
+  type StreakReward,
+} from "../lib/streak.ts";
+import {
   miniGameReward,
   updateBestScore,
   type MiniGameId,
@@ -125,6 +132,7 @@ export interface UseGameProgress {
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
     trainTeam: (sessions: number) => boolean;
+    claimStreak: () => StreakReward | null;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
@@ -204,6 +212,7 @@ export function useGameProgress(): UseGameProgress {
         achievements,
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
         guildBoss: rollGuildBoss(current.guildBoss, now),
+        streak: rollStreak(current.streak, now),
       };
       setSave(next);
       persist(next);
@@ -230,6 +239,7 @@ export function useGameProgress(): UseGameProgress {
         ),
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
         guildBoss: rollGuildBoss(current.guildBoss, now),
+        streak: rollStreak(current.streak, now),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,6 +278,7 @@ export function useGameProgress(): UseGameProgress {
           achievements,
           guildQuest: rollGuildQuest(s.guildQuest, s.guild),
           guildBoss: rollGuildBoss(s.guildBoss),
+          streak: rollStreak(s.streak),
         };
       });
     }, TICK_INTERVAL_MS);
@@ -499,6 +510,25 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return ok;
+      },
+      claimStreak: () => {
+        let reward: StreakReward | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const streak = rollStreak(s.streak, now);
+            if (!canClaimStreak(streak, now)) return s;
+            const next = claimStreak(streak, now);
+            const r = streakRewardFor(streak.count);
+            const { state: leveled } = gainExp(s.player, r.exp);
+            const player = addFragments(addRyo(leveled, r.ryo), r.fragments);
+            reward = r;
+            return { ...s, player, streak: next };
+          } catch {
+            return s;
+          }
+        });
+        return reward;
       },
       recordVictory: () =>
         setSave((s) => {

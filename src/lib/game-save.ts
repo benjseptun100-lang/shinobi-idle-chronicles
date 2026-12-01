@@ -25,6 +25,7 @@ import {
   rollGuildBoss,
   type GuildBossState,
 } from "./guild-boss.ts";
+import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
 import {
   createQuestProgress,
   type QuestProgressState,
@@ -134,6 +135,15 @@ export const guildBossStateSchema = z.object({
   claimed: z.boolean(),
 });
 
+export const streakStateSchema = z.object({
+  /** Dernier jour joué (clé « AAAA-MM-JJ »). */
+  lastDay: z.string(),
+  /** Jours consécutifs. */
+  count: z.number().int().min(0),
+  /** Jour du bonus déjà réclamé, ou null. */
+  claimedDay: z.string().nullable(),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -155,6 +165,7 @@ export const saveSchema = z.object({
   achievements: achievementsStateSchema,
   guildQuest: guildQuestStateSchema,
   guildBoss: guildBossStateSchema,
+  streak: streakStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -202,6 +213,8 @@ export interface FullSave {
   guildQuest: GuildQuestState;
   /** Boss de guilde hebdomadaire (PV, vaincu, réclamé). */
   guildBoss: GuildBossState;
+  /** Série de connexion (dernier jour, compte, bonus réclamé). */
+  streak: StreakState;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,6 +236,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     achievements: createAchievementsState(),
     guildQuest: createGuildQuestState(now),
     guildBoss: createGuildBossState(now),
+    streak: createStreakState(now),
   };
 }
 
@@ -245,6 +259,7 @@ export function serialize(save: FullSave): string {
     achievements: save.achievements,
     guildQuest: save.guildQuest,
     guildBoss: save.guildBoss,
+    streak: save.streak,
   });
 }
 
@@ -410,6 +425,17 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   };
   const guildBoss = rollGuildBoss(guildBossParsed, now);
 
+  const streakRaw = (candidate.streak ?? {}) as Record<string, unknown>;
+  const streakParsed: StreakState = {
+    lastDay: typeof streakRaw.lastDay === "string" ? streakRaw.lastDay : dateKeyOf(now),
+    count:
+      typeof streakRaw.count === "number" && Number.isFinite(streakRaw.count)
+        ? Math.max(0, Math.floor(streakRaw.count))
+        : 1,
+    claimedDay: typeof streakRaw.claimedDay === "string" ? streakRaw.claimedDay : null,
+  };
+  const streak = rollStreak(streakParsed, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -424,6 +450,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     achievements,
     guildQuest,
     guildBoss,
+    streak,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
