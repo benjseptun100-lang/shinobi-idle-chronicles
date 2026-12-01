@@ -35,7 +35,7 @@ serverless Vercel dans `api/` (`checkout`, `webhook`, `guilds`,
 
 ## 3. Déploiement Vercel (recommandé)
 
-TanStack Start cible nativement le SSR/Edge.
+Le projet est une SPA côté client (Vite + React) : le build produit des fichiers statiques servis depuis `dist/`, et les fonctions `api/*.ts` sont déployées comme fonctions serverless Vercel.
 
 1. Poussez le projet sur GitHub (voir section 7 si le dépôt existe déjà).
 2. Sur vercel.com : « Add New Project », importez le dépôt.
