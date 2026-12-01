@@ -284,6 +284,57 @@ export function effectiveNinja(
   };
 }
 
+export interface StatSourceBreakdown {
+  label: string;
+  /** Multiplicateur sur les stats de base (atk/pv/chakra) ; 1 = aucun effet. */
+  mult: number;
+  /** Bonus de dégâts en fraction (affinité, talents). */
+  dmgBonus: number;
+  atkBonus: number;
+  hpBonus: number;
+  chakraBonus: number;
+}
+
+export interface StatBreakdown {
+  base: { atk: number; hp: number; chakraMax: number };
+  sources: StatSourceBreakdown[];
+  total: EffectiveNinja;
+}
+
+/**
+ * Détail des sources de statistiques d'un ninja : chaque ligne indique le
+ * multiplicateur (grade, éveil, niveau) ou le bonus de dégâts (affinité,
+ * talents) appliqué aux valeurs de base du catalogue.
+ */
+export function statBreakdown(
+  ninja: Ninja,
+  grade = 1,
+  affinityPoints = 0,
+  awakenings = 0,
+  level = 1,
+  talents: TalentBonus = NO_TALENT_BONUS
+): StatBreakdown {
+  const zero = { dmgBonus: 0, atkBonus: 0, hpBonus: 0, chakraBonus: 0 };
+  return {
+    base: { atk: ninja.atk, hp: ninja.hp, chakraMax: ninja.chakraMax },
+    sources: [
+      { label: `Grade ${grade}★`, mult: gradeMultiplier(grade), ...zero },
+      { label: `Éveil ×${awakenings}`, mult: awakenMultiplier(awakenings), ...zero },
+      { label: `Niveau ${level}`, mult: levelMultiplier(level), ...zero },
+      { label: "Affinité", mult: 1, ...zero, dmgBonus: affinityBonus(affinityPoints) - 1 },
+      {
+        label: "Talents",
+        mult: 1,
+        dmgBonus: talents.dmg,
+        atkBonus: talents.atk,
+        hpBonus: talents.hp,
+        chakraBonus: talents.chakra,
+      },
+    ],
+    total: effectiveNinja(ninja, grade, affinityPoints, awakenings, level, talents),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Groupe actif : composition et synergie
 // ---------------------------------------------------------------------------

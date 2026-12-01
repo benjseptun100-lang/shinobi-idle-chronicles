@@ -130,6 +130,7 @@ import {
   nextAffinityRank,
   ninjaExpOf,
   ninjaLevelOf,
+  statBreakdown,
   talentBonusOf,
   talentsOf,
   teamSynergy,
@@ -1572,6 +1573,35 @@ test("codex : paliers de collection, progression et réclamation unique", () => 
   assert.ok(st2.filter((x) => !x.met).every((x) => !x.claimed));
   assert.ok(st2.find((x) => x.milestone.id === "c-16")!.met);
   assert.ok(st2.find((x) => x.milestone.id === "c-g5-5")!.met);
+});
+
+// --- détail des statistiques --------------------------------------------------
+
+test("détail des stats : statBreakdown décompose grade/éveil/niveau/affinité/talents", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen")!;
+  const talents = { atk: 0.1, hp: 0.2, chakra: 0.05, dmg: 0.15 };
+  const bd = statBreakdown(kaen, 3, 100, 1, 10, talents);
+  assert.equal(bd.base.atk, kaen.atk);
+  assert.equal(bd.base.hp, kaen.hp);
+  assert.equal(bd.sources.length, 5);
+  assert.equal(bd.sources[0].label, "Grade 3★");
+  assert.equal(bd.sources[0].mult, gradeMultiplier(3));
+  assert.equal(bd.sources[1].mult, awakenMultiplier(1));
+  assert.equal(bd.sources[2].mult, levelMultiplier(10));
+  assert.equal(bd.sources[3].dmgBonus, affinityBonus(100) - 1);
+  assert.equal(bd.sources[4].dmgBonus, 0.15);
+  assert.equal(bd.sources[4].atkBonus, 0.1);
+  // le total correspond à effectiveNinja
+  assert.deepEqual(bd.total, effectiveNinja(kaen, 3, 100, 1, 10, talents));
+  // sans bonus : tous les multiplicateurs valent 1, total = base
+  const plain = statBreakdown(kaen);
+  assert.ok(
+    plain.sources.every(
+      (s) => s.mult === 1 && s.dmgBonus === 0 && s.atkBonus === 0 && s.hpBonus === 0 && s.chakraBonus === 0
+    )
+  );
+  assert.equal(plain.total.atk, kaen.atk);
+  assert.equal(plain.total.hp, kaen.hp);
 });
 
 // --- démantèlement en fragments ---------------------------------------------
