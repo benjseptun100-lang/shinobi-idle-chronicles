@@ -120,12 +120,15 @@ import {
   gradeMultiplier,
   levelMultiplier,
   TALENTS,
+  TRAINING_NINJA_EXP_PER_SESSION,
+  dojoTrainingCost,
   nextAffinityRank,
   ninjaExpOf,
   ninjaLevelOf,
   talentBonusOf,
   talentsOf,
   teamSynergy,
+  trainTeamNinjas,
   unlockTalent,
 } from "../src/lib/ninja-progression.ts";
 import {
@@ -574,8 +577,8 @@ test("affinités élémentaires : feu > vent > terre > foudre > eau > feu", () =
   assert.equal(affinityMultiplier("feu", null), 1);
 });
 
-test("missions : 8 missions rang D à S, déverrouillage et gains croissants", () => {
-  assert.equal(MISSIONS.length, 8);
+test("missions : 10 missions rang D à S, déverrouillage et gains croissants", () => {
+  assert.equal(MISSIONS.length, 10);
   const levels = MISSIONS.map((m) => m.unlockLevel);
   for (let i = 1; i < levels.length; i++) {
     assert.ok(levels[i] > levels[i - 1], "niveaux de mission non croissants");
@@ -587,7 +590,9 @@ test("missions : 8 missions rang D à S, déverrouillage et gains croissants", (
     );
   }
   assert.equal(RANK_INFO[MISSIONS[0].rank].label, "Rang D");
-  assert.equal(RANK_INFO[MISSIONS[7].rank].label, "Rang S");
+  assert.equal(RANK_INFO[MISSIONS[9].rank].label, "Rang S");
+  assert.equal(findMission("m10-kage").unlockLevel, 34);
+  assert.equal(findMission("m9-sceau").rank, "S");
   assert.throws(() => findMission("inexistante"));
 });
 
@@ -1318,4 +1323,35 @@ test("boss de guilde : rotation hebdo, dégâts par victoire, vaincu puis récla
   assert.notEqual(next.weekKey, st.weekKey);
   assert.equal(next.hp, guildBossFor(t + 8 * 86_400_000).hpMax);
   assert.equal(next.defeated, false);
+});
+
+// --- missions rang S supplémentaires / entraînement au dojo ---------------
+
+test("missions S : boss Kage des Ombres et gardien du sceau bien calibrés", () => {
+  const m10 = findMission("m10-kage");
+  const m9 = findMission("m9-sceau");
+  assert.equal(m10.rank, "S");
+  assert.equal(m10.enemy.hp, 5200);
+  assert.ok(m10.rewards.exp > findMission("m8-demon").rewards.exp);
+  assert.ok(m9.rewards.exp > findMission("m8-demon").rewards.exp - 1);
+  assert.ok(m9.unlockLevel > findMission("m8-demon").unlockLevel);
+});
+
+test("entraînement au dojo : coût en ryō, exp offerte à chaque membre du groupe", () => {
+  assert.equal(dojoTrainingCost(1), 200);
+  assert.equal(dojoTrainingCost(5), 1000);
+  let state = {
+    ...createDefaultState(0),
+    ninjas: ["kaen", "raiden"],
+    team: ["kaen", "raiden"],
+    ryo: 5000,
+  };
+  const next = trainTeamNinjas(state, 2);
+  assert.equal(next.ryo, 5000 - 400);
+  // 150 exp offers -> niveau 3 (65 + 80 consommés en paliers), reste 5
+  assert.equal(ninjaLevelOf(next, "kaen"), 3);
+  assert.equal(ninjaLevelOf(next, "raiden"), 3);
+  assert.equal(ninjaExpOf(next, "kaen"), 2 * TRAINING_NINJA_EXP_PER_SESSION - expForNinjaLevel(1) - expForNinjaLevel(2));
+  assert.throws(() => trainTeamNinjas({ ...state, team: [] }, 1)); // groupe vide
+  assert.throws(() => trainTeamNinjas({ ...state, ryo: 10 }, 1)); // fonds insuffisants
 });

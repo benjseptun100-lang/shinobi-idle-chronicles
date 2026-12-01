@@ -24,12 +24,15 @@ import {
   gainNinjaExp,
   gradeMultiplier,
   TALENTS,
+  TRAINING_NINJA_EXP_PER_SESSION,
+  dojoTrainingCost,
   levelMultiplier,
   ninjaExpOf,
   ninjaLevelOf,
   talentBonusOf,
   talentsOf,
   teamSynergy,
+  trainTeamNinjas,
   unlockTalent,
 } from "../lib/ninja-progression.ts";
 import {
@@ -306,5 +309,24 @@ describe("talents des ninjas", () => {
     expect(
       effectiveNinja(kaen, 1, 0, 0, 1, bonus).atk
     ).toBeGreaterThan(effectiveNinja(kaen, 1).atk);
+  });
+});
+
+describe("entraînement au dojo", () => {
+  it("paye des séances en ryō et offre de l'exp à chaque membre du groupe", () => {
+    expect(dojoTrainingCost(5)).toBe(1_000);
+    const state = {
+      ...createDefaultState(0),
+      ninjas: ["kaen", "raiden"],
+      team: ["kaen", "raiden"],
+      ryo: 5_000,
+    };
+    const next = trainTeamNinjas(state, 2);
+    expect(next.ryo).toBe(4_600);
+    // 150 exp -> niveau 3 (paliers 65 + 80 consommés)
+    expect(ninjaLevelOf(next, "kaen")).toBe(3);
+    expect(ninjaLevelOf(next, "raiden")).toBe(3);
+    expect(() => trainTeamNinjas({ ...state, team: [] }, 1)).toThrow();
+    expect(() => trainTeamNinjas({ ...state, ryo: 10 }, 1)).toThrow();
   });
 });

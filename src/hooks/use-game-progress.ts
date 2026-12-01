@@ -69,6 +69,7 @@ import {
   evolveNinja as evolveNinjaState,
   gainNinjaExp,
   gradeOf,
+  trainTeamNinjas,
   unlockTalent as unlockTalentState,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
@@ -123,6 +124,7 @@ export interface UseGameProgress {
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
+    trainTeam: (sessions: number) => boolean;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
@@ -477,6 +479,19 @@ export function useGameProgress(): UseGameProgress {
         setSave((s) => {
           try {
             const player = unlockTalentState(s.player, ninjaId, talentId);
+            ok = true;
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
+      },
+      trainTeam: (sessions) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const player = trainTeamNinjas(s.player, sessions);
             ok = true;
             return { ...s, player };
           } catch {

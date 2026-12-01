@@ -77,6 +77,40 @@ export function levelMultiplier(level: number): number {
 export const NINJA_EXP_PER_MISSION = 30;
 
 // ---------------------------------------------------------------------------
+// Entraînement au dojo : séances payantes en ryō, exp pour le groupe actif
+// ---------------------------------------------------------------------------
+
+/** Coût en ryō d'une séance d'entraînement au dojo. */
+export const TRAINING_COST_PER_SESSION = 200;
+/** Exp de ninja offerte par séance à chaque membre du groupe actif. */
+export const TRAINING_NINJA_EXP_PER_SESSION = 75;
+
+/** Coût total de `sessions` séances d'entraînement. */
+export function dojoTrainingCost(sessions: number): number {
+  return TRAINING_COST_PER_SESSION * Math.max(1, Math.floor(sessions));
+}
+
+/**
+ * Entraîne le groupe actif au dojo : consomme des ryō et offre de l'exp
+ * de ninja à chaque membre. Pur : retourne un nouvel état ou lève une erreur.
+ */
+export function trainTeamNinjas(state: PlayerState, sessions: number): PlayerState {
+  const n = Math.max(1, Math.floor(sessions));
+  const cost = dojoTrainingCost(n);
+  if (state.team.length === 0) {
+    throw new Error("Groupe actif vide : ajoutez un ninja.");
+  }
+  if (state.ryo < cost) {
+    throw new Error(`Ryō insuffisants : ${cost} requis.`);
+  }
+  let next: PlayerState = { ...state, ryo: state.ryo - cost };
+  for (const id of next.team) {
+    next = gainNinjaExp(next, id, n * TRAINING_NINJA_EXP_PER_SESSION).state;
+  }
+  return next;
+}
+
+// ---------------------------------------------------------------------------
 // Talents des ninjas (achetés en fragments, bonus permanents cumulatifs)
 // ---------------------------------------------------------------------------
 
