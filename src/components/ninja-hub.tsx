@@ -54,6 +54,7 @@ import {
   type GuildMembership,
 } from "../lib/guilds.ts";
 import { ACHIEVEMENTS } from "../lib/achievements.ts";
+import { CODEX_MILESTONES, codexStatus, type CodexContext } from "../lib/codex.ts";
 import {
   guildQuestFor,
   guildQuestProgress,
@@ -524,6 +525,8 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       <GuildsSection game={game} />
 
       <AchievementsSection game={game} />
+
+      <CodexSection game={game} />
     </div>
   );
 }
@@ -800,6 +803,88 @@ function AchievementsSection({ game }: { game: UseGameProgress }) {
             </li>
           );
         })}
+      </ul>
+    </section>
+  );
+}
+
+function CodexSection({ game }: { game: UseGameProgress }) {
+  const { save, actions } = game;
+  const ctx: CodexContext = {
+    ownedIds: save.player.ninjas,
+    grades: Object.fromEntries(save.player.ninjas.map((n) => [n, gradeOf(save.player, n)])),
+  };
+  const status = codexStatus(ctx, save.codex);
+  const claimedCount = status.filter((x) => x.claimed).length;
+  const claimable = status.filter((x) => x.met && !x.claimed).length;
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-lg font-semibold">📖 Codex</h3>
+        <span className="text-xs text-slate-400">
+          {claimedCount}/{CODEX_MILESTONES.length} paliers réclamés
+          {claimable > 0 && (
+            <span className="ml-2 text-amber-300">· {claimable} à réclamer</span>
+          )}
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {status.map((s) => (
+          <li
+            key={s.milestone.id}
+            className={
+              "rounded-xl p-3 ring-1 " +
+              (s.met
+                ? "bg-indigo-500/10 ring-indigo-500/30"
+                : "bg-slate-800/50 opacity-70 ring-slate-700/50")
+            }
+          >
+            <p className="text-sm font-medium">
+              <span className="mr-1.5" aria-hidden="true">{s.milestone.icon}</span>
+              {s.milestone.label}
+              {s.claimed && (
+                <span className="ml-2 text-[10px] text-emerald-400">✓ réclamé</span>
+              )}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">{s.milestone.description}</p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700">
+                <div
+                  className={
+                    "h-full rounded-full transition-all duration-500 " +
+                    (s.met ? "bg-gradient-to-r from-indigo-400 to-violet-400" : "bg-slate-500")
+                  }
+                  style={{ width: `${Math.min(100, (s.current / s.target) * 100)}%` }}
+                />
+              </div>
+              <span className="whitespace-nowrap text-[11px] text-slate-500">
+                {s.current}/{s.target}
+              </span>
+            </div>
+            {s.met && !s.claimed && (
+              <button
+                onClick={() => {
+                  const r = actions.claimCodexById(s.milestone.id);
+                  if (r) {
+                    window.alert(
+                      `Codex « ${s.milestone.label} » : +${r.exp} exp, +${r.ryo} ryō` +
+                        (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                        "."
+                    );
+                  }
+                }}
+                className="mt-2 w-full rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition-colors"
+              >
+                Réclamer (+{s.milestone.rewards.exp} exp
+                {s.milestone.rewards.ryo > 0 ? `, +${s.milestone.rewards.ryo} ryō` : ""}
+                {s.milestone.rewards.fragments > 0
+                  ? `, +${s.milestone.rewards.fragments} frag.`
+                  : ""}
+                )
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
     </section>
   );

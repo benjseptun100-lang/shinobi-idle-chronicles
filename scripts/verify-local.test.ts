@@ -183,6 +183,12 @@ import {
   msUntilEventEnd,
 } from "../src/lib/events.ts";
 import {
+  CODEX_MILESTONES,
+  claimCodex,
+  codexStatus,
+  createCodexState,
+} from "../src/lib/codex.ts";
+import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
   computePowerScore,
@@ -1477,4 +1483,55 @@ test("événement hebdo : rotation ISO déterministe, bonus appliqués (idle, mi
   assert.ok(noBonus.outcome.kind === "ninja" && noBonus.outcome.ninja.rarity === "SR");
   const withBonus = pullGacha(rich, roll035, false, 0.02);
   assert.ok(withBonus.outcome.kind === "ninja" && withBonus.outcome.ninja.rarity === "SSR");
+});
+
+// --- codex ------------------------------------------------------------------
+
+test("codex : paliers de collection, progression et réclamation unique", () => {
+  const all = NINJAS.map((n) => n.id);
+  const ssrIds = NINJAS.filter((n) => n.rarity === "SSR").map((n) => n.id);
+  let state = createCodexState();
+  const emptyCtx = { ownedIds: [] as string[], grades: {} as Record<string, number> };
+
+  // rien d'atteint au départ
+  assert.ok(codexStatus(emptyCtx, state).every((s) => !s.met));
+  assert.throws(() => claimCodex(state, emptyCtx, "c-4"));
+  assert.throws(() => claimCodex(state, emptyCtx, "inconnu"));
+
+  // 4 ninjas -> c-4 atteint, réclamable une seule fois
+  const ctx4 = { ownedIds: all.slice(0, 4), grades: {} };
+  const st4 = codexStatus(ctx4, state);
+  assert.ok(st4.find((s) => s.milestone.id === "c-4")!.met);
+  assert.throws(() => claimCodex(state, ctx4, "c-16")); // pas encore atteint
+  state = claimCodex(state, ctx4, "c-4");
+  assert.ok(state.claimed.includes("c-4"));
+  assert.throws(() => claimCodex(state, ctx4, "c-4")); // déjà réclamé
+
+  // 7 SSR -> c-ssr-all atteint, mais pas c-8 (seulement 7 ninjas)
+  const ctxSsr = { ownedIds: ssrIds, grades: {} };
+  const stSsr = codexStatus(ctxSsr, state);
+  assert.ok(stSsr.find((s) => s.milestone.id === "c-ssr-all")!.met);
+  const s8 = stSsr.find((s) => s.milestone.id === "c-8")!;
+  assert.equal(s8.met, false);
+  assert.equal(s8.current, 7);
+  assert.equal(s8.target, 8);
+
+  // collection complète avec 5 ninjas au grade 5
+  const ctxAll = {
+    ownedIds: all,
+    grades: Object.fromEntries([
+      ...all.slice(0, 5).map((id) => [id, 5] as const),
+      ...all.slice(5).map((id) => [id, 3] as const),
+    ]),
+  };
+  assert.equal(CODEX_MILESTONES.length, 7);
+  let s2 = state;
+  for (const x of codexStatus(ctxAll, s2)) {
+    if (x.met && !x.claimed) s2 = claimCodex(s2, ctxAll, x.milestone.id);
+  }
+  const st2 = codexStatus(ctxAll, s2);
+  assert.ok(st2.filter((x) => x.met).every((x) => x.claimed));
+  assert.ok(st2.filter((x) => !x.met).every((x) => !x.claimed));
+  assert.ok(st2.find((x) => x.milestone.id === "c-16")!.met);
+  assert.ok(st2.find((x) => x.milestone.id === "c-g5-5")!.met);
 });

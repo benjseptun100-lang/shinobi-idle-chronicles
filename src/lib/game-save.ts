@@ -26,6 +26,7 @@ import {
   type GuildBossState,
 } from "./guild-boss.ts";
 import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
+import { createCodexState, type CodexState } from "./codex.ts";
 import {
   createQuestProgress,
   type QuestProgressState,
@@ -117,6 +118,11 @@ export const achievementsStateSchema = z.object({
   claimed: z.array(z.string()),
 });
 
+export const codexStateSchema = z.object({
+  /** Paliers de collection dont la récompense a été réclamée. */
+  claimed: z.array(z.string()),
+});
+
 export const guildQuestStateSchema = z.object({
   /** Clé de semaine ISO « AAAA-Www ». */
   weekKey: z.string(),
@@ -163,6 +169,7 @@ export const saveSchema = z.object({
   missions: missionsStateSchema,
   dailies: dailiesStateSchema,
   achievements: achievementsStateSchema,
+  codex: codexStateSchema,
   guildQuest: guildQuestStateSchema,
   guildBoss: guildBossStateSchema,
   streak: streakStateSchema,
@@ -209,6 +216,8 @@ export interface FullSave {
   dailies: DailiesState;
   /** Succès débloqués / réclamés. */
   achievements: AchievementsState;
+  /** Codex : paliers de collection réclamés. */
+  codex: CodexState;
   /** Quête de guilde hebdomadaire (semaine ISO, snapshot de contribution). */
   guildQuest: GuildQuestState;
   /** Boss de guilde hebdomadaire (PV, vaincu, réclamé). */
@@ -234,6 +243,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     missions: { cleared: [] },
     dailies: createDailiesState(now),
     achievements: createAchievementsState(),
+    codex: createCodexState(),
     guildQuest: createGuildQuestState(now),
     guildBoss: createGuildBossState(now),
     streak: createStreakState(now),
@@ -257,6 +267,7 @@ export function serialize(save: FullSave): string {
     missions: save.missions,
     dailies: save.dailies,
     achievements: save.achievements,
+    codex: save.codex,
     guildQuest: save.guildQuest,
     guildBoss: save.guildBoss,
     streak: save.streak,
@@ -401,6 +412,13 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       : [],
   };
 
+  const codexRaw = (candidate.codex ?? {}) as Record<string, unknown>;
+  const codex: CodexState = {
+    claimed: Array.isArray(codexRaw.claimed)
+      ? codexRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+
   const gqRaw = (candidate.guildQuest ?? {}) as Record<string, unknown>;
   const guildQuestParsed: GuildQuestState = {
     weekKey: typeof gqRaw.weekKey === "string" ? gqRaw.weekKey : weekKeyOf(now),
@@ -448,6 +466,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     missions,
     dailies,
     achievements,
+    codex,
     guildQuest,
     guildBoss,
     streak,
