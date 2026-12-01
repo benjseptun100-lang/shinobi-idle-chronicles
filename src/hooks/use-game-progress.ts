@@ -57,7 +57,7 @@ import {
   type QuestProgressState,
   type Slot,
 } from "../lib/rpg.ts";
-import { buyItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
+import { buyItem, dismantleItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import {
   AFFINITY_PER_EVOLUTION,
@@ -142,6 +142,7 @@ export interface UseGameProgress {
     investBuildingExp: (buildingId: BuildingId, amount: number) => void;
     buyEquipment: (itemId: string) => boolean;
     sellEquipment: (itemId: string) => boolean;
+    dismantleEquipment: (itemId: string) => number | null;
     enhanceEquipment: (itemId: string) => boolean;
     equipEquipment: (itemId: string) => void;
     unequipEquipment: (slot: Slot) => void;
@@ -622,6 +623,19 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return ok;
+      },
+      dismantleEquipment: (itemId) => {
+        let gained: number | null = null;
+        setSave((s) => {
+          try {
+            const r = dismantleItem(s.player, s.equipment, itemId);
+            gained = r.gained;
+            return { ...s, player: r.player, equipment: r.equipment };
+          } catch {
+            return s;
+          }
+        });
+        return gained;
       },
       enhanceEquipment: (itemId) => {
         let ok = false;
