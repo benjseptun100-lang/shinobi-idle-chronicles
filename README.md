@@ -23,14 +23,14 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 72 vérifications passent.
+> (modules purs uniquement, sans dépendance). 73 vérifications passent.
 
 ## Architecture
 
 | Fichier | Rôle |
 | --- | --- |
 | `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments, bannière à taux up avec vedette hebdomadaire, doublons convertis en fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
-| `src/lib/rpg.ts` | Rangs de shinobi, statistiques (niveaux d'équipement et bonus de set inclus), bâtiments du village (objectifs par niveau), 10 quêtes PNJ déverrouillées par niveau et par prérequis |
+| `src/lib/rpg.ts` | Rangs de shinobi, statistiques (niveaux d'équipement et bonus de set inclus), bâtiments du village (objectifs par niveau), 14 quêtes PNJ déverrouillées par niveau et par prérequis (récompenses exp, ryō, fragments et équipement) |
 | `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 10 missions rang D à S (dont boss Kage des Ombres niv. 34), six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
 | `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
@@ -84,7 +84,7 @@ npm run typecheck  # tsc --noEmit
 - Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles : amélioration payante jusqu'au niveau 5 (+10 % de bonus par niveau), 4 bonus de set (2 pièces équipées) et démantèlement des articles non équipés en fragments d'invocation (5/15/40 selon la rareté, +2 par niveau) pour financer évolutions, éveils et talents.
 - Personnalisation : avatar, couleur d'accent et six titres déverrouillés par niveau.
 - Classement global : score de puissance détaillé, cinq ligues, rang mondial fusionné avec les rivaux.
-- 10 quêtes PNJ, du niveau 1 au niveau 22, avec chaînes de prérequis et récompenses d'équipement.
+- 14 quêtes PNJ, du niveau 1 au niveau 30, avec chaînages de prérequis et récompenses d'équipement, de ryō, d'exp et de fragments (q11 à q14).
 - 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.
 - Chaque ninja a 5 talents achetables en fragments (Voie du fer, Peau de pierre, Chakra profond, Jutsu affûté, Voie du Kage).
 - Boss de guilde hebdomadaire (rotation ISO) : les victoires de missions des membres infligent des dégâts ; récompense de guilde à PV = 0.

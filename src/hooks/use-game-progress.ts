@@ -391,7 +391,8 @@ export function useGameProgress(): UseGameProgress {
             const reward = claimQuest(quest, s.quests, effects.questRewardMultiplier);
             const { state: player } = gainExp(s.player, reward.exp);
             const withRyo = addRyo(player, reward.ryo);
-            let next = { ...s, player: withRyo, quests: reward.quests };
+            const withFragments = addFragments(withRyo, reward.fragments);
+            let next = { ...s, player: withFragments, quests: reward.quests };
             if (reward.itemId) {
               next = {
                 ...next,

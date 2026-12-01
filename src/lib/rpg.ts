@@ -432,6 +432,8 @@ export interface QuestRewards {
   ryo: number;
   /** Id d'équipement optionnel. */
   itemId?: string;
+  /** Fragments d'invocation optionnels. */
+  fragments?: number;
 }
 
 export interface NpcQuest {
@@ -558,6 +560,50 @@ export const NPC_QUESTS: NpcQuest[] = [
     objective: { kind: "exp_cumule", amount: 8000, label: "Gagner 8 000 exp" },
     rewards: { exp: 3000, ryo: 2500 },
   },
+  {
+    id: "q11-ligue-ombres",
+    title: "La Ligue des Ombres",
+    description: "Les espions du village recrutent : les sceaux d'invocation sont de mise.",
+    npcName: "Chūnin Rin",
+    buildingId: "tour-missions",
+    unlockLevel: 24,
+    requires: "q10-serment-kage",
+    objective: { kind: "invocations", amount: 15, label: "Invoquer 15 fois" },
+    rewards: { exp: 3_500, ryo: 3_000, fragments: 60 },
+  },
+  {
+    id: "q12-forge-legendes",
+    title: "La forge des légendes",
+    description: "Denbeï forge les armes des grands clans : prouvez votre valeur à la forge.",
+    npcName: "Forgeron Denbeï",
+    buildingId: "forge",
+    unlockLevel: 26,
+    requires: "q11-ligue-ombres",
+    objective: { kind: "exp_cumule", amount: 12_000, label: "Gagner 12 000 exp" },
+    rewards: { exp: 5_000, ryo: 4_000, itemId: "manteau-nuit" },
+  },
+  {
+    id: "q13-duel-anbu",
+    title: "Le duel de l'Anbu",
+    description: "Gorō défie les meilleurs combattants : 30 victoires ne lui feront pas peur.",
+    npcName: "Maître Gorō",
+    buildingId: "dojo",
+    unlockLevel: 28,
+    requires: "q12-forge-legendes",
+    objective: { kind: "victoires", amount: 30, label: "Remporter 30 combats" },
+    rewards: { exp: 7_000, ryo: 5_000, fragments: 120 },
+  },
+  {
+    id: "q14-voie-kage",
+    title: "La voie du Kage",
+    description: "Dernier serment : la perfection dans les mini-jeux, comme au sommet.",
+    npcName: "Chūnin Rin",
+    buildingId: "tour-missions",
+    unlockLevel: 30,
+    requires: "q13-duel-anbu",
+    objective: { kind: "mini_jeux", amount: 12, label: "Réussir 12 mini-jeux" },
+    rewards: { exp: 10_000, ryo: 8_000, fragments: 200, itemId: "talisman-kage" },
+  },
 ];
 
 export function findQuest(id: string): NpcQuest {
@@ -648,6 +694,7 @@ export interface ClaimResult {
   exp: number;
   ryo: number;
   itemId: string | null;
+  fragments: number;
 }
 
 /** Revendique une quête terminée : retire des actives, verse les récompenses. */
@@ -669,6 +716,7 @@ export function claimQuest(
     exp: Math.floor(quest.rewards.exp * rewardMultiplier),
     ryo: Math.floor(quest.rewards.ryo * rewardMultiplier),
     itemId: quest.rewards.itemId ?? null,
+    fragments: Math.floor((quest.rewards.fragments ?? 0) * rewardMultiplier),
   };
 }
 
@@ -678,6 +726,7 @@ export function questRewardPreview(quest: NpcQuest, multiplier: number): QuestRe
     exp: Math.floor(quest.rewards.exp * multiplier),
     ryo: Math.floor(quest.rewards.ryo * multiplier),
     itemId: quest.rewards.itemId,
+    fragments: Math.floor((quest.rewards.fragments ?? 0) * multiplier),
   };
 }
 
