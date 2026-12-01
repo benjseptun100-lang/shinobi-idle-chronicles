@@ -173,6 +173,16 @@ import {
   streakRewardFor,
 } from "../src/lib/streak.ts";
 import {
+  EVENT_POOL,
+  eventEndsAt,
+  eventExpMultiplier,
+  eventFor,
+  eventFragmentsMultiplier,
+  eventRyoMultiplier,
+  eventSsrBonus,
+  msUntilEventEnd,
+} from "../src/lib/events.ts";
+import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
   computePowerScore,
@@ -1406,4 +1416,65 @@ test("série de connexion : incrément jour consécutif, reset après un trou, r
   assert.equal(r7.fragments, 50);
   assert.equal(streakRewardFor(8).day, 1);
   assert.equal(streakRewardFor(14).day, 7);
+});
+
+// --- événement hebdomadaire ------------------------------------------------
+
+test("événement hebdo : rotation ISO déterministe, bonus appliqués (idle, missions, SSR)", () => {
+  const monday = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
+  const w0 = monday(2026, 0, 5); // un lundi
+  // déterministe, et 4 semaines consécutives couvrent les 4 événements
+  const ids = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    const t = w0 + i * 7 * 86_400_000;
+    const ev = eventFor(t);
+    assert.equal(ev.id, eventFor(t).id);
+    ids.add(ev.id);
+  }
+  assert.equal(ids.size, 4);
+  assert.equal(EVENT_POOL.length, 4);
+
+  // fin de semaine = lundi suivant 00:00 locale
+  const end = eventEndsAt(w0 + 86_400_000);
+  assert.equal(new Date(end).getDay(), 1);
+  assert.equal(new Date(end).getHours(), 0);
+  assert.ok(msUntilEventEnd(w0) > 0 && msUntilEventEnd(w0) <= 7 * 86_400_000);
+
+  // multiplicateurs dérivés des bonus de l'événement
+  const ev = eventFor(w0);
+  const b = ev.bonuses;
+  assert.equal(eventExpMultiplier(ev), 1 + (b.expPct ?? 0) / 100);
+  assert.equal(eventRyoMultiplier(ev), 1 + (b.ryoPct ?? 0) / 100);
+  assert.equal(eventFragmentsMultiplier(ev), 1 + (b.fragmentsPct ?? 0) / 100);
+  assert.equal(eventSsrBonus(ev), (b.ssrPct ?? 0) / 100);
+  assert.equal(eventExpMultiplier(null), 1);
+  assert.equal(eventSsrBonus(null), 0);
+
+  // gains hors-ligne avec bonus d'événement
+  const st = { ...createDefaultState(0), lastSeenAt: 0 };
+  const rates = { expPerHour: 100, ryoPerHour: 50 };
+  const plain = computeIdleGains(st, rates, 3_600_000);
+  const boosted = computeIdleGains(st, rates, 3_600_000, { expPct: 20, ryoPct: 30 });
+  assert.equal(plain.exp, 100);
+  assert.equal(plain.ryo, 50);
+  assert.equal(boosted.exp, 120);
+  assert.equal(boosted.ryo, 65);
+
+  // récompenses de mission avec bonus d'événement (première victoire x2 incluse)
+  const m = findMission("m1-patrouille");
+  const rPlain = missionRewards(m, [], 1);
+  const rEv = missionRewards(m, [], 1, { expPct: 20, ryoPct: 30, fragmentsPct: 50 });
+  assert.equal(rPlain.exp, m.rewards.exp * 2);
+  assert.equal(rEv.exp, Math.floor(m.rewards.exp * 2 * 1.2));
+  assert.equal(rEv.ryo, Math.floor(m.rewards.ryo * 2 * 1.3));
+  assert.equal(rEv.fragments, Math.floor(m.rewards.fragments * 2 * 1.5));
+  assert.deepEqual(missionRewards(m, [], 1, {}), rPlain);
+
+  // taux SSR boosté : un roll de 0.035 rate le SSR de base (3 %) mais touche avec +2 %
+  const rich = { ...createDefaultState(0), ryo: 10_000 };
+  const roll035 = () => 0.035;
+  const noBonus = pullGacha(rich, roll035);
+  assert.ok(noBonus.outcome.kind === "ninja" && noBonus.outcome.ninja.rarity === "SR");
+  const withBonus = pullGacha(rich, roll035, false, 0.02);
+  assert.ok(withBonus.outcome.kind === "ninja" && withBonus.outcome.ninja.rarity === "SSR");
 });

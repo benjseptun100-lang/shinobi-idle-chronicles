@@ -6,6 +6,8 @@
  * hors-ligne est déterministe et testable (injectez `rng` pour les tirages).
  */
 
+import type { EventBonuses } from "./events.ts";
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -486,7 +488,8 @@ function finalizePull(s: PlayerState, ninja: Ninja, wasOwned: boolean): GachaRes
 export function pullGacha(
   state: PlayerState,
   rng: () => number = Math.random,
-  banner = false
+  banner = false,
+  ssrBonus = 0
 ): GachaResult {
   if (state.ryo < GACHA.COST) {
     throw new Error("Ryō insuffisant pour une invocation.");
@@ -495,7 +498,7 @@ export function pullGacha(
   let s = addRyo(state, -GACHA.COST);
   const roll = rng();
   const forcedSsr = s.pity + 1 >= GACHA.PITY_LIMIT;
-  const ssrRate = banner ? GACHA.BANNER_SSR_RATE : GACHA.SSR_RATE;
+  const ssrRate = Math.min(0.9, (banner ? GACHA.BANNER_SSR_RATE : GACHA.SSR_RATE) + ssrBonus);
 
   if (forcedSsr || roll < ssrRate) {
     const pool = NINJAS.filter((n) => n.rarity === "SSR");
@@ -593,7 +596,8 @@ export function pullMultiGacha(
   state: PlayerState,
   size: number = GACHA.MULTI_PULL_SIZE,
   rng: () => number = Math.random,
-  banner = false
+  banner = false,
+  ssrBonus = 0
 ): GachaMultiResult {
   if (state.ryo < multiPullCost(size)) {
     throw new Error("Ryō insuffisants pour une invocation multiple.");
@@ -603,7 +607,7 @@ export function pullMultiGacha(
   for (let i = 0; i < size; i++) {
     // Le coût global est déjà payé : on neutralise le débit de `pullGacha`
     // en créditant temporairement un tirage, le solde réel est préservé.
-    const r = pullGacha({ ...s, ryo: s.ryo + GACHA.COST }, rng, banner);
+    const r = pullGacha({ ...s, ryo: s.ryo + GACHA.COST }, rng, banner, ssrBonus);
     s = r.state;
     outcomes.push(r.outcome);
   }
@@ -688,14 +692,15 @@ export interface IdleGains {
 export function computeIdleGains(
   state: PlayerState,
   rates: IdleRates,
-  now = Date.now()
+  now = Date.now(),
+  bonus: EventBonuses = {}
 ): IdleGains {
   const elapsed = Math.max(0, now - state.lastSeenAt);
   const cappedMs = Math.min(elapsed, IDLE.MAX_HOURS * 3_600_000);
   const hours = cappedMs / 3_600_000;
   return {
-    exp: Math.floor(rates.expPerHour * hours),
-    ryo: Math.floor(rates.ryoPerHour * hours),
+    exp: Math.floor(rates.expPerHour * hours * (1 + (bonus.expPct ?? 0) / 100)),
+    ryo: Math.floor(rates.ryoPerHour * hours * (1 + (bonus.ryoPct ?? 0) / 100)),
     creditedMs: cappedMs,
   };
 }
