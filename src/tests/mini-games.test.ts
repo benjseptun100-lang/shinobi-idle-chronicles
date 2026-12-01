@@ -18,8 +18,15 @@ import {
 const PLAYER = createDefaultState(0);
 
 describe("catalogue", () => {
-  it("définit cinq mini-jeux", () => {
-    expect(MINI_GAMES.map((m) => m.id)).toEqual(["reflexe", "sceau", "shuriken", "parade", "pont"]);
+  it("définit six mini-jeux", () => {
+    expect(MINI_GAMES.map((m) => m.id)).toEqual([
+      "reflexe",
+      "sceau",
+      "shuriken",
+      "parade",
+      "pont",
+      "enigme",
+    ]);
   });
 });
 

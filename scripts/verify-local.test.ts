@@ -64,8 +64,11 @@ import {
   vipChestContents,
 } from "../src/lib/payments.ts";
 import {
+  ENIGME_POOL,
+  ENIGME_ROUNDS,
   MINI_GAMES,
   PONT_ROUNDS,
+  enigmeReward,
   miniGameReward,
   paradeReward,
   pontReward,
@@ -1331,7 +1334,27 @@ test("mini-jeu Pont de corde : scoring par précision sur 5 essais", () => {
   assert.equal(win.success, true);
   assert.ok(win.exp > 0 && win.ryo > 0);
   assert.equal(miniGameReward(p, "pont", 4, PONT_ROUNDS).success, true);
-  assert.equal(MINI_GAMES.length, 5);
+  assert.equal(MINI_GAMES.length, 6);
+});
+
+test("mini-jeu Énigme du Sage : scoring par bonnes réponses sur 5 questions", () => {
+  const p = { ...createDefaultState(0), level: 1 };
+  assert.equal(ENIGME_ROUNDS, 5);
+  assert.ok(ENIGME_POOL.length >= ENIGME_ROUNDS);
+  for (const q of ENIGME_POOL) {
+    assert.ok(q.answers.length >= 3);
+    assert.ok(q.correct >= 0 && q.correct < q.answers.length);
+  }
+  // 5/5 : succès, grosses récompenses ; 2/5 : échec, consolation en ryō
+  const win = enigmeReward(p, 5, 5);
+  assert.equal(win.success, true);
+  assert.ok(win.exp > 0 && win.ryo > 0);
+  const fail = enigmeReward(p, 1, 5);
+  assert.equal(fail.success, false);
+  assert.equal(fail.exp, 0);
+  assert.ok(fail.ryo >= 5);
+  assert.equal(miniGameReward(p, "enigme", 4, 5).success, true);
+  assert.equal(miniGameReward(p, "enigme", 0, 0).success, false);
 });
 
 // --- talents des ninjas / boss de guilde --------------------------------------
