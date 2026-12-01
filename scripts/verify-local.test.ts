@@ -165,6 +165,14 @@ import {
   rollGuildBoss,
 } from "../src/lib/guild-boss.ts";
 import {
+  STREAK_REWARDS,
+  canClaimStreak,
+  claimStreak,
+  createStreakState,
+  rollStreak,
+  streakRewardFor,
+} from "../src/lib/streak.ts";
+import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
   computePowerScore,
@@ -1354,4 +1362,48 @@ test("entraînement au dojo : coût en ryō, exp offerte à chaque membre du gro
   assert.equal(ninjaExpOf(next, "kaen"), 2 * TRAINING_NINJA_EXP_PER_SESSION - expForNinjaLevel(1) - expForNinjaLevel(2));
   assert.throws(() => trainTeamNinjas({ ...state, team: [] }, 1)); // groupe vide
   assert.throws(() => trainTeamNinjas({ ...state, ryo: 10 }, 1)); // fonds insuffisants
+});
+
+// --- série de connexion ----------------------------------------------------
+
+test("série de connexion : incrément jour consécutif, reset après un trou, réclamation unique, cycle de 7", () => {
+  const noon = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
+  const day0 = noon(2025, 0, 10);
+  const day1 = day0 + 86_400_000;
+  const day5 = day0 + 5 * 86_400_000;
+
+  let st = createStreakState(day0);
+  assert.equal(st.count, 1);
+  assert.equal(st.lastDay, dateKeyOf(day0));
+
+  // même jour : aucun changement
+  st = rollStreak(st, day0 + 3_600_000);
+  assert.equal(st.count, 1);
+
+  // jour suivant consécutif : +1, bonus réclamable
+  st = rollStreak(st, day1);
+  assert.equal(st.count, 2);
+  assert.ok(canClaimStreak(st, day1));
+
+  // réclamation unique par jour
+  const claimed = claimStreak(st, day1);
+  assert.equal(claimed.claimedDay, dateKeyOf(day1));
+  assert.ok(!canClaimStreak(claimed, day1));
+  assert.throws(() => claimStreak(claimed, day1));
+
+  // trou de plusieurs jours : reset à 1, bonus du nouveau jour à nouveau réclamable
+  st = rollStreak(claimed, day5);
+  assert.equal(st.count, 1);
+  assert.equal(st.claimedDay, null);
+  assert.ok(canClaimStreak(st, day5));
+
+  // cycle de récompenses : jour 7 = 1000 exp / 1500 ryō / 50 fragments, puis boucle
+  assert.equal(STREAK_REWARDS.length, 7);
+  const r7 = streakRewardFor(7);
+  assert.equal(r7.day, 7);
+  assert.equal(r7.exp, 1_000);
+  assert.equal(r7.ryo, 1_500);
+  assert.equal(r7.fragments, 50);
+  assert.equal(streakRewardFor(8).day, 1);
+  assert.equal(streakRewardFor(14).day, 7);
 });

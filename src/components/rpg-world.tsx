@@ -11,6 +11,12 @@ import {
   rollDailies,
 } from "../lib/dailies.ts";
 import {
+  canClaimStreak,
+  rollStreak,
+  streakRewardFor,
+  STREAK_REWARDS,
+} from "../lib/streak.ts";
+import {
   BUILDINGS,
   NPC_QUESTS,
   buildingObjective,
@@ -51,6 +57,11 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const now = Date.now();
   const dailies = rollDailies(save.dailies, save.quests.counters, now);
   const todayQuests = dailyQuestsFor(now);
+  const streak = rollStreak(save.streak, now);
+  const streakReward = streakRewardFor(streak.count);
+  const streakClaimable = canClaimStreak(streak, now);
+  const cycleLen = STREAK_REWARDS.length;
+  const streakDayInCycle = ((streak.count - 1) % cycleLen + cycleLen) % cycleLen + 1;
 
   const questsByBuilding = useMemo(() => {
     const map = new Map<BuildingId, NpcQuest[]>();
@@ -270,6 +281,51 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
+          {/* Série de connexion */}
+          <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-950/50 to-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">🔥 Série de connexion</h4>
+              <span className="text-[11px] font-semibold text-orange-300">
+                Jour {streak.count} — cycle {streakDayInCycle}/7
+              </span>
+            </div>
+            <div className="mt-2 flex gap-1.5">
+              {STREAK_REWARDS.map((r) => (
+                <span
+                  key={r.day}
+                  title={`Jour ${r.day} : +${r.exp} exp, +${r.ryo} ryō${r.fragments > 0 ? `, +${r.fragments} frag.` : ""}`}
+                  className={
+                    "h-2 flex-1 rounded-full transition-colors " +
+                    (r.day <= streakDayInCycle
+                      ? "bg-gradient-to-r from-orange-400 to-amber-400"
+                      : "bg-slate-700")
+                  }
+                />
+              ))}
+            </div>
+            {streakClaimable ? (
+              <button
+                onClick={() => {
+                  const r = actions.claimStreak();
+                  if (r) {
+                    showToast(
+                      `Bonus de connexion : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō` +
+                        (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                        " !"
+                    );
+                  }
+                }}
+                className="mt-2.5 w-full rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-orange-400 transition-colors"
+              >
+                Réclamer le bonus du jour (+{formatNumber(streakReward.exp)} exp, +{formatNumber(streakReward.ryo)} ryō
+                {streakReward.fragments > 0 ? `, +${streakReward.fragments} frag.` : ""})
+              </button>
+            ) : (
+              <p className="mt-2.5 text-xs text-emerald-400">
+                ✓ Bonus du jour réclamé — revenez demain pour poursuivre la série !
+              </p>
+            )}
+          </div>
           {/* Quêtes du jour */}
           <div className="rounded-2xl border border-amber-500/25 bg-slate-900/60 p-4">
             <div className="flex items-baseline justify-between">
