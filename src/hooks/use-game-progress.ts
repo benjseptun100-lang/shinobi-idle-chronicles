@@ -770,7 +770,7 @@ export function useGameProgress(): UseGameProgress {
               : null;
             // Affinité du ninja de tête : doublée à la première victoire.
             const leadId = withFragments.team[0];
-            const player = leadId
+            const withAffinity = leadId
               ? addAffinityPoints(
                   withFragments,
                   leadId,
@@ -778,7 +778,7 @@ export function useGameProgress(): UseGameProgress {
                 )
               : withFragments;
             // Exp des ninjas du groupe actif (doublée à la première victoire).
-            let withNinjaExp = player;
+            let withNinjaExp = withAffinity;
             const ninjaGain = NINJA_EXP_PER_MISSION * (r.firstClear ? 2 : 1);
             for (const id of withNinjaExp.team) {
               withNinjaExp = gainNinjaExp(withNinjaExp, id, ninjaGain).state;

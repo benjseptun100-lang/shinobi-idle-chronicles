@@ -326,10 +326,10 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   const slotOf = (v: unknown): string | null =>
     typeof v === "string" ? v : null;
   const levelsRaw = (equipRaw.levels ?? {}) as Record<string, unknown>;
-  const levels: Record<string, number> = {};
+  const itemLevels: Record<string, number> = {};
   for (const [k, v] of Object.entries(levelsRaw)) {
     if (typeof v === "number" && Number.isFinite(v)) {
-      levels[k] = Math.max(0, Math.min(5, Math.floor(v)));
+      itemLevels[k] = Math.max(0, Math.min(5, Math.floor(v)));
     }
   }
   const equipment = {
@@ -342,7 +342,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       tenue: slotOf(equippedRaw.tenue),
       talisman: slotOf(equippedRaw.talisman),
     },
-    levels,
+    levels: itemLevels,
   };
 
   const vipRaw = (candidate.vip ?? {}) as Record<string, unknown>;
