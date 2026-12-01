@@ -20,6 +20,12 @@ import {
   type GuildQuestState,
 } from "./guild-quest.ts";
 import {
+  createGuildBossState,
+  guildBossFor,
+  rollGuildBoss,
+  type GuildBossState,
+} from "./guild-boss.ts";
+import {
   createQuestProgress,
   type QuestProgressState,
 } from "./rpg.ts";
@@ -47,6 +53,7 @@ export const playerStateSchema = z.object({
   ninjaAwakenings: z.record(z.string(), z.number().int().min(0).max(3)),
   ninjaLevels: z.record(z.string(), z.number().int().min(1).max(30)),
   ninjaExp: z.record(z.string(), z.number().int().min(0)),
+  ninjaTalents: z.record(z.string(), z.array(z.string())),
   lastSeenAt: z.number().int().min(0),
 });
 
@@ -118,6 +125,15 @@ export const guildQuestStateSchema = z.object({
   claimed: z.boolean(),
 });
 
+export const guildBossStateSchema = z.object({
+  /** Clé de semaine ISO du boss affronté. */
+  weekKey: z.string(),
+  /** PV restantes du boss. */
+  hp: z.number().int().min(0),
+  defeated: z.boolean(),
+  claimed: z.boolean(),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -138,6 +154,7 @@ export const saveSchema = z.object({
   dailies: dailiesStateSchema,
   achievements: achievementsStateSchema,
   guildQuest: guildQuestStateSchema,
+  guildBoss: guildBossStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -183,6 +200,8 @@ export interface FullSave {
   achievements: AchievementsState;
   /** Quête de guilde hebdomadaire (semaine ISO, snapshot de contribution). */
   guildQuest: GuildQuestState;
+  /** Boss de guilde hebdomadaire (PV, vaincu, réclamé). */
+  guildBoss: GuildBossState;
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +222,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     dailies: createDailiesState(now),
     achievements: createAchievementsState(),
     guildQuest: createGuildQuestState(now),
+    guildBoss: createGuildBossState(now),
   };
 }
 
@@ -224,6 +244,7 @@ export function serialize(save: FullSave): string {
     dailies: save.dailies,
     achievements: save.achievements,
     guildQuest: save.guildQuest,
+    guildBoss: save.guildBoss,
   });
 }
 
@@ -377,6 +398,18 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   // Bascule de semaine au chargement : nouveau snapshot de contribution.
   const guildQuest = rollGuildQuest(guildQuestParsed, guild, now);
 
+  const bossRaw = (candidate.guildBoss ?? {}) as Record<string, unknown>;
+  const guildBossParsed: GuildBossState = {
+    weekKey: typeof bossRaw.weekKey === "string" ? bossRaw.weekKey : weekKeyOf(now),
+    hp:
+      typeof bossRaw.hp === "number" && Number.isFinite(bossRaw.hp)
+        ? Math.max(0, Math.floor(bossRaw.hp))
+        : guildBossFor(now).hpMax,
+    defeated: bossRaw.defeated === true,
+    claimed: bossRaw.claimed === true,
+  };
+  const guildBoss = rollGuildBoss(guildBossParsed, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -390,6 +423,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     dailies,
     achievements,
     guildQuest,
+    guildBoss,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut

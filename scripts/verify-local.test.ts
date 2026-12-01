@@ -119,10 +119,14 @@ import {
   gainNinjaExp,
   gradeMultiplier,
   levelMultiplier,
+  TALENTS,
   nextAffinityRank,
   ninjaExpOf,
   ninjaLevelOf,
+  talentBonusOf,
+  talentsOf,
   teamSynergy,
+  unlockTalent,
 } from "../src/lib/ninja-progression.ts";
 import {
   DAILY_POOL,
@@ -148,6 +152,15 @@ import {
   rollGuildQuest,
   weekKeyOf,
 } from "../src/lib/guild-quest.ts";
+import {
+  GUILD_BOSS_POOL,
+  bossDamagePerVictory,
+  claimGuildBoss,
+  createGuildBossState,
+  damageGuildBoss,
+  guildBossFor,
+  rollGuildBoss,
+} from "../src/lib/guild-boss.ts";
 import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
@@ -1251,4 +1264,58 @@ test("mini-jeu Pont de corde : scoring par précision sur 5 essais", () => {
   assert.ok(win.exp > 0 && win.ryo > 0);
   assert.equal(miniGameReward(p, "pont", 4, PONT_ROUNDS).success, true);
   assert.equal(MINI_GAMES.length, 5);
+});
+
+// --- talents des ninjas / boss de guilde --------------------------------------
+
+test("talents : achat en fragments, unicité, bonus cumulés dans effectiveNinja", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"], fragments: 1000 };
+  const t0 = TALENTS[0];
+  state = unlockTalent(state, "kaen", t0.id);
+  assert.deepEqual(talentsOf(state, "kaen"), [t0.id]);
+  assert.equal(state.fragments, 1000 - t0.cost);
+  assert.throws(() => unlockTalent(state, "kaen", t0.id)); // déjà débloqué
+  assert.throws(() => unlockTalent(state, "raiden", t0.id)); // non possédé
+  assert.throws(() => unlockTalent(state, "kaen", "inconnu")); // inconnu
+  assert.throws(() => unlockTalent({ ...state, fragments: 0 }, "kaen", TALENTS[1].id)); // fonds insuffisants
+  const bonus = talentBonusOf(state, "kaen");
+  assert.ok(Math.abs(bonus.atk - (TALENTS[0].bonus.atk ?? 0)) < 1e-9);
+  const base = effectiveNinja(kaen, 1, 0, 0, 1);
+  const withTalent = effectiveNinja(kaen, 1, 0, 0, 1, bonus);
+  assert.ok(withTalent.atk > base.atk);
+  // migration : talents par défaut et filtrés
+  const m = migrateState({ ninjas: ["kaen"], ninjaTalents: { kaen: ["fer", 42, "x"] } }, 0);
+  assert.deepEqual(m.ninjaTalents["kaen"], ["fer", "x"]);
+  assert.equal(migrateState(null, 0).ninjaTalents["kaen"], undefined);
+});
+
+test("boss de guilde : rotation hebdo, dégâts par victoire, vaincu puis réclamé une fois", () => {
+  const t = Date.now();
+  const boss = guildBossFor(t);
+  assert.ok(GUILD_BOSS_POOL.includes(boss));
+  assert.equal(guildBossFor(t).id, boss.id); // déterministe
+  const player = { ...createDefaultState(0), level: 10 };
+  const dmg = bossDamagePerVictory(player);
+  assert.equal(dmg, 100 + 10 * 25);
+  let st = createGuildBossState(t);
+  assert.equal(st.hp, boss.hpMax);
+  assert.equal(st.defeated, false);
+  const membership = { guildId: "g1", contribution: 0, joinedAt: 0 };
+  // dégâts jusqu'à la défaite
+  const hits = Math.ceil(boss.hpMax / dmg);
+  for (let i = 0; i < hits; i++) st = damageGuildBoss(st, dmg, t);
+  assert.equal(st.hp, 0);
+  assert.equal(st.defeated, true);
+  assert.throws(() => claimGuildBoss(st, null, t)); // sans guilde
+  assert.throws(() => claimGuildBoss(createGuildBossState(t), membership, t)); // non vaincu
+  const c = claimGuildBoss(st, membership, t);
+  assert.equal(c.claimed, true);
+  assert.throws(() => claimGuildBoss(c, membership, t)); // double réclamation
+  // semaine suivante : nouveau boss
+  const next = rollGuildBoss(c, t + 8 * 86_400_000);
+  assert.notEqual(next.weekKey, st.weekKey);
+  assert.equal(next.hp, guildBossFor(t + 8 * 86_400_000).hpMax);
+  assert.equal(next.defeated, false);
 });

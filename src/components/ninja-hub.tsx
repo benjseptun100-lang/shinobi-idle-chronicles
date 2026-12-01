@@ -30,12 +30,20 @@ import {
   evolutionCost,
   expForNinjaLevel,
   gradeOf,
+  TALENTS,
   nextAffinityRank,
   ninjaExpOf,
   ninjaLevelOf,
+  talentBonusOf,
+  talentsOf,
   teamSynergy,
   type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
+import {
+  bossDamagePerVictory,
+  guildBossFor,
+  rollGuildBoss,
+} from "../lib/guild-boss.ts";
 import {
   guildBonus,
   guildTotalContribution,
@@ -154,6 +162,7 @@ function TeamSection({
 export default function NinjaHub({ game }: { game: UseGameProgress }) {
   const { save, actions, lastPull, lastMultiPull, lastEvolution } = game;
   const [pseudoDraft, setPseudoDraft] = useState(save.player.pseudo);
+  const [expandedTalents, setExpandedTalents] = useState<string | null>(null);
   const avatar = save.profile.avatar;
   const vip = isVipActive(save.vip);
   const title = save.profile.titleId ? findTitle(save.profile.titleId) : null;
@@ -319,7 +328,14 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
               const awakenings = awakeningsOf(save.player, id);
               const level = ninjaLevelOf(save.player, id);
               const nExp = ninjaExpOf(save.player, id);
-              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0, awakenings, level);
+              const eff = effectiveNinja(
+                n,
+                grade,
+                save.player.ninjaAffinity[id] ?? 0,
+                awakenings,
+                level,
+                talentBonusOf(save.player, id)
+              );
               const rank = affinityRankFor(save.player.ninjaAffinity[id] ?? 0);
               const nextRank = nextAffinityRank(save.player.ninjaAffinity[id] ?? 0);
               const cost = canEvolve(grade) ? evolutionCost(grade) : null;
@@ -433,7 +449,43 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                           Éveil maximum
                         </span>
                       )}
+                      <button
+                        onClick={() => setExpandedTalents(expandedTalents === id ? null : id)}
+                        className="rounded bg-violet-600/80 px-2 py-0.5 text-[10px] font-medium hover:bg-violet-500 transition-colors"
+                      >
+                        🔮 Talents ({talentsOf(save.player, id).length}/{TALENTS.length})
+                      </button>
                     </div>
+                    {expandedTalents === id && (
+                      <ul className="mt-2 space-y-1 rounded-lg bg-slate-800/60 p-2">
+                        {TALENTS.map((t) => {
+                          const unlocked = talentsOf(save.player, id).includes(t.id);
+                          return (
+                            <li key={t.id} className="flex items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <span className="mr-1" aria-hidden="true">{t.icon}</span>
+                                {t.label} <span className="text-slate-500">· {t.description}</span>
+                              </span>
+                              {unlocked ? (
+                                <span className="text-emerald-400">✓</span>
+                              ) : (
+                                <button
+                                  onClick={() => {
+                                    if (!actions.unlockTalent(id, t.id)) {
+                                      window.alert(`Talent impossible : ${t.cost} fragments requis.`);
+                                    }
+                                  }}
+                                  disabled={save.player.fragments < t.cost}
+                                  className="rounded bg-violet-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  {t.cost} frag.
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
                 </li>
               );
@@ -607,6 +659,67 @@ function GuildQuestPanel({
   );
 }
 
+function GuildBossPanel({
+  game,
+  membership,
+}: {
+  game: UseGameProgress;
+  membership: GuildMembership;
+}) {
+  const { save, actions } = game;
+  const now = Date.now();
+  const state = rollGuildBoss(save.guildBoss, now);
+  const boss = guildBossFor(now);
+  const pct = Math.max(0, Math.min(100, (state.hp / boss.hpMax) * 100));
+  return (
+    <div className="mt-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">
+          <span className="mr-1" aria-hidden="true">{boss.icon}</span>Boss de guilde · {boss.name}
+        </p>
+        <span className="text-[11px] text-slate-500">{state.weekKey}</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-700">
+          <div
+            className={
+              "h-full rounded-full transition-all duration-500 " +
+              (state.defeated
+                ? "bg-gradient-to-r from-emerald-400 to-teal-300"
+                : "bg-gradient-to-r from-rose-500 to-red-400")
+            }
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <span className="whitespace-nowrap text-[11px] text-slate-500">
+          {formatNumber(state.hp)}/{formatNumber(boss.hpMax)} PV
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Chaque victoire de mission inflige {formatNumber(bossDamagePerVictory(save.player))} dégâts au boss.
+      </p>
+      {state.defeated && !state.claimed && (
+        <button
+          onClick={() => {
+            const r = actions.claimGuildBoss();
+            if (r) {
+              window.alert(
+                `Boss « ${boss.name} » vaincu : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
+              );
+            }
+          }}
+          className="mt-2 w-full rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 transition-colors"
+        >
+          Réclamer (+{boss.rewards.exp} exp, +{boss.rewards.ryo} ryō, +{boss.rewards.fragments} frag., +{boss.rewards.contribution} contrib.)
+        </button>
+      )}
+      {state.claimed && (
+        <p className="mt-2 text-xs text-emerald-400">✓ Boss de la semaine vaincu et récompensé</p>
+      )}
+    </div>
+  );
+}
+
 function AchievementsSection({ game }: { game: UseGameProgress }) {
   const { save, actions } = game;
   const unlocked = save.achievements.unlocked;
@@ -696,6 +809,7 @@ function GuildsSection({ game }: { game: UseGameProgress }) {
         </p>
       )}
       {joined && membership && <GuildQuestPanel game={game} membership={membership} />}
+      {joined && membership && <GuildBossPanel game={game} membership={membership} />}
       <ul className="mt-3 grid gap-2 sm:grid-cols-3">
         {leaderboard(SAMPLE_GUILDS).map((g, i) => (
           <li key={g.id} className="rounded-xl bg-slate-800/50 p-3">

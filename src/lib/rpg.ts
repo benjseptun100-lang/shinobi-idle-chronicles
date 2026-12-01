@@ -8,7 +8,12 @@
  */
 
 import { expForLevel, findNinja, type PlayerState } from "./game.ts";
-import { awakeningsOf, effectiveNinja, ninjaLevelOf } from "./ninja-progression.ts";
+import {
+  awakeningsOf,
+  effectiveNinja,
+  ninjaLevelOf,
+  talentBonusOf,
+} from "./ninja-progression.ts";
 
 // ---------------------------------------------------------------------------
 // Rangs de shinobi
@@ -207,7 +212,8 @@ export function computeStats(
       state.ninjaGrades[id] ?? 1,
       state.ninjaAffinity[id] ?? 0,
       awakeningsOf(state, id),
-      ninjaLevelOf(state, id)
+      ninjaLevelOf(state, id),
+      talentBonusOf(state, id)
     );
     force += Math.floor((eff.atk * eff.damageMultiplier) / 12);
     chakra += Math.floor(eff.chakraMax / 20);
