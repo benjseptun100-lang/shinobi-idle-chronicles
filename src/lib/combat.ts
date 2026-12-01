@@ -161,6 +161,24 @@ export const MISSIONS: Mission[] = [
     enemy: { name: "Sōma, le Démon Scellé", element: "feu", glyph: "魔", atk: 130, hp: 3600 },
     rewards: { exp: 2000, ryo: 2400, fragments: 40 },
   },
+  {
+    id: "m9-sceau",
+    name: "Le gardien du sceau sacré",
+    description: "Un ancien gardien veille sur le sceau du village depuis des siècles.",
+    rank: "S",
+    unlockLevel: 32,
+    enemy: { name: "Gardien du Sceau", element: "eau", glyph: "結", atk: 140, hp: 4200 },
+    rewards: { exp: 2400, ryo: 2600, fragments: 45 },
+  },
+  {
+    id: "m10-kage",
+    name: "Le Kage des Ombres",
+    description: "La légende du village sort de l'ombre. Seul un vrai Kage peut l'arrêter.",
+    rank: "S",
+    unlockLevel: 34,
+    enemy: { name: "Kage des Ombres", element: "vent", glyph: "影", atk: 160, hp: 5200 },
+    rewards: { exp: 3000, ryo: 3600, fragments: 60 },
+  },
 ];
 
 export function findMission(id: string): Mission {

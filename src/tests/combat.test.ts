@@ -69,8 +69,10 @@ describe("affinités élémentaires", () => {
 });
 
 describe("missions de combat", () => {
-  it("propose 8 missions rang D à S à déverrouillage croissant", () => {
-    expect(MISSIONS).toHaveLength(8);
+  it("propose 10 missions rang D à S à déverrouillage croissant", () => {
+    expect(MISSIONS).toHaveLength(10);
+    expect(findMission("m10-kage").rank).toBe("S");
+    expect(findMission("m10-kage").unlockLevel).toBe(34);
     const levels = MISSIONS.map((m) => m.unlockLevel);
     for (let i = 1; i < levels.length; i++) {
       expect(levels[i]).toBeGreaterThan(levels[i - 1]);

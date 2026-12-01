@@ -31,6 +31,8 @@ import {
   expForNinjaLevel,
   gradeOf,
   TALENTS,
+  TRAINING_NINJA_EXP_PER_SESSION,
+  dojoTrainingCost,
   nextAffinityRank,
   ninjaExpOf,
   ninjaLevelOf,
@@ -155,6 +157,26 @@ function TeamSection({
           );
         })}
       </div>
+      {team.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {[1, 5].map((n) => (
+            <button
+              key={n}
+              onClick={() => {
+                if (!actions.trainTeam(n)) {
+                  window.alert(
+                    `Entraînement impossible : ${formatNumber(dojoTrainingCost(n))} ryō requis.`
+                  );
+                }
+              }}
+              className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-500 transition-colors"
+              title="Exp de ninja offerte à chaque membre du groupe"
+            >
+              🏋️ S'entraîner ×{n} ({formatNumber(dojoTrainingCost(n))} ryō · +{n * TRAINING_NINJA_EXP_PER_SESSION} exp/ninja)
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
