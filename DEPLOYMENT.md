@@ -10,10 +10,14 @@ Vercel, Netlify ou un VPS. Aucune étape ne nécessite de modification du code.
 unzip shinobi-idle-chronicles.zip -d shinobi-idle-chronicles
 cd shinobi-idle-chronicles
 npm install
-npm test          # vitest run : 10 suites (moteur, RPG, combat, progression, classement...)
+npm test          # vitest run : suites du moteur et de la couche RPG
 npm run typecheck  # vérification TypeScript stricte
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:5173 (SPA ; endpoints /api via `vercel dev`)
 ```
+
+Les fonctions `api/*.ts` s'exécutent en local avec `npx vercel dev`, ou se
+testent directement via `node --experimental-strip-types scripts/smoke-api.ts`
+(requêtes web réelles sur les quatre handlers).
 
 Premier démarrage : le jeu crée une sauvegarde locale automatiquement
 (localStorage). Les gains hors-ligne sont plafonnés à 8 heures.
@@ -21,9 +25,13 @@ Premier démarrage : le jeu crée une sauvegarde locale automatiquement
 ## 2. Build de production
 
 ```bash
-npm run build     # SSR TanStack Start + Vite
+npm run build     # SPA statique Vite (dist/)
 npm run preview   # sert le build localement
 ```
+
+Architecture : SPA côté client (Vite + React) et quatre fonctions
+serverless Vercel dans `api/` (`checkout`, `webhook`, `guilds`,
+`leaderboard`). Les URL `/api/*` restent inchangées.
 
 ## 3. Déploiement Vercel (recommandé)
 
@@ -31,7 +39,8 @@ TanStack Start cible nativement le SSR/Edge.
 
 1. Poussez le projet sur GitHub (voir section 7 si le dépôt existe déjà).
 2. Sur vercel.com : « Add New Project », importez le dépôt.
-3. Framework détecté : Vite (TanStack Start). Aucun réglage requis.
+3. Framework : Vite (voir `vercel.json`). Les fonctions `api/*.ts` sont
+   détectées automatiquement. Aucun réglage supplémentaire requis.
 4. Variables d'environnement (Production et Preview) :
    - `STRIPE_SECRET_KEY` : clé secrète Stripe (cf. section 5).
 5. Deploy. La commande `npm run build` est utilisée telle quelle.
@@ -39,10 +48,11 @@ TanStack Start cible nativement le SSR/Edge.
 ## 4. Déploiement Netlify
 
 1. Importez le dépôt sur app.netlify.com.
-2. Build command : `npm run build`.
+2. Build command : `npm run build`, publish : `dist`.
 3. Variables d'environnement : idem Vercel.
-4. Netlify détecte le rendu SSR via l'adaptateur Node ; si nécessaire,
-   activez « Node runtime » dans les paramètres fonctions.
+4. Les fonctions du dossier `api/` suivent le format Vercel
+   (handler web Request/Response) : pour Netlify, placez-les dans
+   `netlify/functions` avec le même corps de handler.
 
 ## 5. Mise en production du paiement VIP
 
@@ -59,7 +69,7 @@ une session locale. Pour Stripe :
    `https://votre-domaine/api/webhook`, événements :
    `customer.subscription.created`, `customer.subscription.updated`,
    `customer.subscription.deleted`.
-5. Dans `src/routes/api/webhook.ts`, vérifiez l'en-tête `Stripe-Signature`
+5. Dans `api/webhook.ts`, vérifiez l'en-tête `Stripe-Signature`
    avant `validateWebhook`, puis persistez l'action retournée par
    `vipActionForEvent` (base PostgreSQL de progression).
 
@@ -96,7 +106,8 @@ conflits avant de pousser.
 
 ## 8. Contrôles avant mise en ligne
 
-- `npm test` : suites Vitest toutes au vert ; `node --experimental-strip-types --test scripts/verify-local.test.ts` : 52 vérifications.
+- `npm test` : suites Vitest toutes au vert ; `node --experimental-strip-types --test scripts/verify-local.test.ts` : 77 vérifications.
+- `node --experimental-strip-types scripts/smoke-api.ts` : les quatre endpoints `/api/*` répondent (codes 200/400/405 attendus).
 - `npm run typecheck` : aucune erreur.
 - Testez le tunnel VIP en mode démo : abonnement, coffre mensuel
   (1 000 pièces de marché), annulation.

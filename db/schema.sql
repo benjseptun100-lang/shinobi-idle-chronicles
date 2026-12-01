@@ -28,9 +28,14 @@ CREATE TABLE IF NOT EXISTS player_ninjas (
   player_id       TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   ninja_id        TEXT NOT NULL,
   in_team         BOOLEAN NOT NULL DEFAULT FALSE,
-  -- Grade (étoiles 1 à 5) et affinité cumulée avec le shinobi.
+  -- Grade (étoiles 1 à 5), éveil (0 à 3, au-delà du grade max), affinité cumulée,
+  -- niveau de ninja (1 à 30, nourri par les missions) et son exp.
   grade           INTEGER NOT NULL DEFAULT 1 CHECK (grade BETWEEN 1 AND 5),
+  awakenings      INTEGER NOT NULL DEFAULT 0 CHECK (awakenings BETWEEN 0 AND 3),
   affinity_points INTEGER NOT NULL DEFAULT 0,
+  level           INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 30),
+  exp             INTEGER NOT NULL DEFAULT 0,
+  talents         TEXT[] NOT NULL DEFAULT '{}',
   PRIMARY KEY (player_id, ninja_id)
 );
 

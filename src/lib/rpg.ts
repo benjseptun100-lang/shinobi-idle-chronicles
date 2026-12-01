@@ -8,7 +8,12 @@
  */
 
 import { expForLevel, findNinja, type PlayerState } from "./game.ts";
-import { effectiveNinja } from "./ninja-progression.ts";
+import {
+  awakeningsOf,
+  effectiveNinja,
+  ninjaLevelOf,
+  talentBonusOf,
+} from "./ninja-progression.ts";
 
 // ---------------------------------------------------------------------------
 // Rangs de shinobi
@@ -42,6 +47,8 @@ export interface PlayerTitle {
   label: string;
   /** Niveau du joueur requis. */
   minLevel: number;
+  /** Exploit requis en plus du niveau (succès débloqué, palier codex réclamé, guilde rejointe). */
+  requires?: { achievementId?: string; codexId?: string; inGuild?: boolean };
 }
 
 export const TITLES: PlayerTitle[] = [
@@ -51,15 +58,44 @@ export const TITLES: PlayerTitle[] = [
   { id: "oeil-orage", label: "Œil de l'Orage", minLevel: 20 },
   { id: "ombre-anbu", label: "Ombre de l'Anbu", minLevel: 28 },
   { id: "foudre-kage", label: "Foudre du Kage", minLevel: 40 },
+  { id: "champion-guilde", label: "Champion de Guilde", minLevel: 1, requires: { inGuild: true } },
+  { id: "collectionneur", label: "Collectionneur Émérite", minLevel: 1, requires: { codexId: "c-8" } },
+  { id: "lame-eternelle", label: "Lame Éternelle", minLevel: 1, requires: { achievementId: "star-5" } },
+  { id: "legende-village", label: "Légende du Village", minLevel: 1, requires: { codexId: "c-16" } },
 ];
 
 export function findTitle(id: string): PlayerTitle | undefined {
   return TITLES.find((t) => t.id === id);
 }
 
-/** Titres accessibles au niveau donné. */
+/** Titres accessibles au niveau donné (sans tenir compte des exploits). */
 export function unlockedTitles(level: number): PlayerTitle[] {
   return TITLES.filter((t) => level >= t.minLevel);
+}
+
+export interface TitleContext {
+  /** Succès débloqués. */
+  achievements: string[];
+  /** Paliers de codex réclamés. */
+  codexClaimed: string[];
+  /** Vrai si le joueur a rejoint une guilde. */
+  inGuild: boolean;
+}
+
+/** Vrai si le titre est débloqué (niveau + exploit éventuel). */
+export function titleUnlocked(t: PlayerTitle, level: number, ctx: TitleContext): boolean {
+  if (level < t.minLevel) return false;
+  const r = t.requires;
+  if (!r) return true;
+  if (r.achievementId && !ctx.achievements.includes(r.achievementId)) return false;
+  if (r.codexId && !ctx.codexClaimed.includes(r.codexId)) return false;
+  if (r.inGuild && !ctx.inGuild) return false;
+  return true;
+}
+
+/** Titres effectivement disponibles pour un joueur (niveau + exploits). */
+export function availableTitles(level: number, ctx: TitleContext): PlayerTitle[] {
+  return TITLES.filter((t) => titleUnlocked(t, level, ctx));
 }
 
 export function rankForLevel(level: number): Rank {
@@ -104,22 +140,70 @@ export interface Equipment {
   bonuses: Partial<Stats>;
   /** Prix en ryō à l'échoppe (route 4). */
   price: number;
+  /** Ensemble thématique : 2 pièces équipées activent le bonus de set. */
+  set?: string;
+}
+
+/** Niveau maximal d'amélioration d'un article (niveaux payants en ryō). */
+export const MAX_ITEM_LEVEL = 5;
+
+/** Bonus de set : activé quand toutes les pièces du set sont équipées. */
+export const SET_BONUSES: Record<string, { label: string; bonuses: Partial<Stats> }> = {
+  givre: { label: "Ensemble Givre", bonuses: { agilite: 12 } },
+  roc: { label: "Ensemble Roc", bonuses: { endurance: 20 } },
+  legende: { label: "Ensemble Légende", bonuses: { force: 15, chakra: 15 } },
+  onde: { label: "Ensemble Onde", bonuses: { chakra: 10, agilite: 8 } },
+};
+
+export interface SetProgress {
+  setId: string;
+  label: string;
+  /** Pièces du set actuellement équipées. */
+  pieces: number;
+  /** Pièces du set présentes dans le catalogue. */
+  total: number;
+  active: boolean;
+  bonuses: Partial<Stats>;
+}
+
+/** Progression des ensembles d'équipement actuellement équipés. */
+export function setProgress(equipped: Equipped): SetProgress[] {
+  const equippedItems = SLOTS.map((s) => equipped[s]).filter(
+    (id): id is string => id !== null
+  );
+  const result: SetProgress[] = [];
+  for (const [setId, def] of Object.entries(SET_BONUSES)) {
+    const pieces = equippedItems.filter(
+      (id) => EQUIPMENT.find((e) => e.id === id)?.set === setId
+    ).length;
+    const total = EQUIPMENT.filter((e) => e.set === setId).length;
+    if (total === 0) continue;
+    result.push({
+      setId,
+      label: def.label,
+      pieces,
+      total,
+      active: pieces >= total,
+      bonuses: def.bonuses,
+    });
+  }
+  return result.filter((s) => s.pieces > 0);
 }
 
 export const EQUIPMENT: Equipment[] = [
   { id: "kunai", name: "Kunai trempé", slot: "arme", rarity: "commun", bonuses: { force: 6 }, price: 120 },
   { id: "shuriken-fete", name: "Shuriken de fête", slot: "arme", rarity: "commun", bonuses: { agilite: 8 }, price: 150 },
-  { id: "katana-brume", name: "Katana de Brume", slot: "arme", rarity: "rare", bonuses: { force: 18, agilite: 6 }, price: 620 },
-  { id: "collier-onde", name: "Collier d'Onde", slot: "artefact", rarity: "rare", bonuses: { chakra: 25, endurance: 12 }, price: 580 },
-  { id: "miroir-anciens", name: "Miroir des Anciens", slot: "artefact", rarity: "epique", bonuses: { force: 20, chakra: 40 }, price: 0 }, // VIP uniquement
-  { id: "sceau-pierre", name: "Sceau de Pierre", slot: "artefact", rarity: "epique", bonuses: { endurance: 30, force: 12 }, price: 1400 },
-  { id: "foulard-givre", name: "Foulard de Givre", slot: "artefact", rarity: "epique", bonuses: { agilite: 20, chakra: 22 }, price: 1800 },
+  { id: "katana-brume", name: "Katana de Brume", slot: "arme", rarity: "rare", bonuses: { force: 18, agilite: 6 }, price: 620, set: "givre" },
+  { id: "collier-onde", name: "Collier d'Onde", slot: "artefact", rarity: "rare", bonuses: { chakra: 25, endurance: 12 }, price: 580, set: "onde" },
+  { id: "miroir-anciens", name: "Miroir des Anciens", slot: "artefact", rarity: "epique", bonuses: { force: 20, chakra: 40 }, price: 0, set: "legende" }, // VIP uniquement
+  { id: "sceau-pierre", name: "Sceau de Pierre", slot: "artefact", rarity: "epique", bonuses: { endurance: 30, force: 12 }, price: 1400, set: "roc" },
+  { id: "foulard-givre", name: "Foulard de Givre", slot: "artefact", rarity: "epique", bonuses: { agilite: 20, chakra: 22 }, price: 1800, set: "givre" },
   { id: "kimono-aube", name: "Kimono de l'Aube", slot: "tenue", rarity: "commun", bonuses: { endurance: 10, chakra: 6 }, price: 300 },
-  { id: "armure-plaques", name: "Armure de Plaques", slot: "tenue", rarity: "rare", bonuses: { endurance: 24, force: 6 }, price: 950 },
+  { id: "armure-plaques", name: "Armure de Plaques", slot: "tenue", rarity: "rare", bonuses: { endurance: 24, force: 6 }, price: 950, set: "roc" },
   { id: "manteau-nuit", name: "Manteau de Nuit", slot: "tenue", rarity: "epique", bonuses: { agilite: 18, endurance: 14, chakra: 10 }, price: 2100 },
-  { id: "omamori-renard", name: "Omamori du Renard", slot: "talisman", rarity: "commun", bonuses: { agilite: 10, chakra: 8 }, price: 350 },
+  { id: "omamori-renard", name: "Omamori du Renard", slot: "talisman", rarity: "commun", bonuses: { agilite: 10, chakra: 8 }, price: 350, set: "onde" },
   { id: "sceau-tonnerre", name: "Sceau du Tonnerre", slot: "talisman", rarity: "rare", bonuses: { force: 16, chakra: 12 }, price: 1100 },
-  { id: "talisman-kage", name: "Talisman du Kage", slot: "talisman", rarity: "epique", bonuses: { force: 18, agilite: 12, endurance: 12, chakra: 20 }, price: 2600 },
+  { id: "talisman-kage", name: "Talisman du Kage", slot: "talisman", rarity: "epique", bonuses: { force: 18, agilite: 12, endurance: 12, chakra: 20 }, price: 2600, set: "legende" },
 ];
 
 export interface Equipped {
@@ -137,7 +221,11 @@ export function emptyEquipped(): Equipped {
  * Statistiques du joueur : base issue du niveau, bonus de rang,
  * bonus de l'équipe de ninjas et bonus d'équipement.
  */
-export function computeStats(state: PlayerState, equipped: Equipped): Stats {
+export function computeStats(
+  state: PlayerState,
+  equipped: Equipped,
+  itemLevels: Record<string, number> = {}
+): Stats {
   const rank = rankForLevel(state.level);
   const scale = (1 + state.level * 0.05) * (1 + rank.atkBonus / 100);
 
@@ -149,8 +237,15 @@ export function computeStats(state: PlayerState, equipped: Equipped): Stats {
   for (const id of state.team) {
     const n = findNinja(id);
     if (!n) continue;
-    // Statistiques effectives : grade (étoiles) et affinité du ninja.
-    const eff = effectiveNinja(n, state.ninjaGrades[id] ?? 1, state.ninjaAffinity[id] ?? 0);
+    // Statistiques effectives : grade (étoiles), éveil, niveau et affinité.
+    const eff = effectiveNinja(
+      n,
+      state.ninjaGrades[id] ?? 1,
+      state.ninjaAffinity[id] ?? 0,
+      awakeningsOf(state, id),
+      ninjaLevelOf(state, id),
+      talentBonusOf(state, id)
+    );
     force += Math.floor((eff.atk * eff.damageMultiplier) / 12);
     chakra += Math.floor(eff.chakraMax / 20);
     endurance += Math.floor(eff.hp / 60);
@@ -162,10 +257,22 @@ export function computeStats(state: PlayerState, equipped: Equipped): Stats {
     if (!itemId) continue;
     const item = EQUIPMENT.find((e) => e.id === itemId);
     if (!item) continue;
-    force += item.bonuses.force ?? 0;
-    agilite += item.bonuses.agilite ?? 0;
-    chakra += item.bonuses.chakra ?? 0;
-    endurance += item.bonuses.endurance ?? 0;
+    // Niveau d'amélioration : +10 % des bonus de l'article par niveau.
+    const lv = Math.max(0, Math.min(MAX_ITEM_LEVEL, itemLevels[itemId] ?? 0));
+    const mult = 1 + 0.1 * lv;
+    force += Math.floor((item.bonuses.force ?? 0) * mult);
+    agilite += Math.floor((item.bonuses.agilite ?? 0) * mult);
+    chakra += Math.floor((item.bonuses.chakra ?? 0) * mult);
+    endurance += Math.floor((item.bonuses.endurance ?? 0) * mult);
+  }
+
+  // Bonus de set : toutes les pièces d'un ensemble équipées.
+  for (const sp of setProgress(equipped)) {
+    if (!sp.active) continue;
+    force += sp.bonuses.force ?? 0;
+    agilite += sp.bonuses.agilite ?? 0;
+    chakra += sp.bonuses.chakra ?? 0;
+    endurance += sp.bonuses.endurance ?? 0;
   }
 
   return { force, agilite, chakra, endurance };
@@ -180,7 +287,8 @@ export type BuildingId =
   | "tour-missions"
   | "bibliotheque"
   | "forge"
-  | "echoppe";
+  | "echoppe"
+  | "sanctuaire";
 
 export interface BuildingLevel {
   /** Coût de la montée au présent niveau, en ryō. */
@@ -282,6 +390,22 @@ export const BUILDINGS: Building[] = [
       { cost: 3000, expObjective: 2800 },
     ],
   },
+  {
+    id: "sanctuaire",
+    name: "Sanctuaire",
+    description: "Bénédiction des anciens : augmente les fragments obtenus en mission.",
+    icon: "shrine",
+    unlockLevel: 14,
+    position: { x: 55, y: 82 },
+    npc: { name: "Prêtresse Hana", role: "Gardienne du sanctuaire" },
+    levels: [
+      { cost: 0, expObjective: 0 },
+      { cost: 1200, expObjective: 1000 },
+      { cost: 3000, expObjective: 2600 },
+      { cost: 6500, expObjective: 6000 },
+      { cost: 12000, expObjective: 11000 },
+    ],
+  },
 ];
 
 export function findBuilding(id: BuildingId): Building {
@@ -327,6 +451,8 @@ export interface BuildingEffects {
   chakraRegenMultiplier: number;
   /** Bonus de statistiques d'équipement (pourcentage). */
   equipmentBonus: number;
+  /** Multiplicateur des fragments obtenus en mission (Sanctuaire). */
+  missionFragmentsMultiplier: number;
 }
 
 /**
@@ -344,6 +470,7 @@ export function computeBuildingEffects(
     questRewardMultiplier: bonus("tour-missions"),
     chakraRegenMultiplier: 1 + 0.15 * lvl("bibliotheque"),
     equipmentBonus: 0.1 * lvl("forge"),
+    missionFragmentsMultiplier: 1 + 0.15 * lvl("sanctuaire"),
   };
 }
 
@@ -356,6 +483,8 @@ export interface QuestRewards {
   ryo: number;
   /** Id d'équipement optionnel. */
   itemId?: string;
+  /** Fragments d'invocation optionnels. */
+  fragments?: number;
 }
 
 export interface NpcQuest {
@@ -482,6 +611,50 @@ export const NPC_QUESTS: NpcQuest[] = [
     objective: { kind: "exp_cumule", amount: 8000, label: "Gagner 8 000 exp" },
     rewards: { exp: 3000, ryo: 2500 },
   },
+  {
+    id: "q11-ligue-ombres",
+    title: "La Ligue des Ombres",
+    description: "Les espions du village recrutent : les sceaux d'invocation sont de mise.",
+    npcName: "Chūnin Rin",
+    buildingId: "tour-missions",
+    unlockLevel: 24,
+    requires: "q10-serment-kage",
+    objective: { kind: "invocations", amount: 15, label: "Invoquer 15 fois" },
+    rewards: { exp: 3_500, ryo: 3_000, fragments: 60 },
+  },
+  {
+    id: "q12-forge-legendes",
+    title: "La forge des légendes",
+    description: "Denbeï forge les armes des grands clans : prouvez votre valeur à la forge.",
+    npcName: "Forgeron Denbeï",
+    buildingId: "forge",
+    unlockLevel: 26,
+    requires: "q11-ligue-ombres",
+    objective: { kind: "exp_cumule", amount: 12_000, label: "Gagner 12 000 exp" },
+    rewards: { exp: 5_000, ryo: 4_000, itemId: "manteau-nuit" },
+  },
+  {
+    id: "q13-duel-anbu",
+    title: "Le duel de l'Anbu",
+    description: "Gorō défie les meilleurs combattants : 30 victoires ne lui feront pas peur.",
+    npcName: "Maître Gorō",
+    buildingId: "dojo",
+    unlockLevel: 28,
+    requires: "q12-forge-legendes",
+    objective: { kind: "victoires", amount: 30, label: "Remporter 30 combats" },
+    rewards: { exp: 7_000, ryo: 5_000, fragments: 120 },
+  },
+  {
+    id: "q14-voie-kage",
+    title: "La voie du Kage",
+    description: "Dernier serment : la perfection dans les mini-jeux, comme au sommet.",
+    npcName: "Chūnin Rin",
+    buildingId: "tour-missions",
+    unlockLevel: 30,
+    requires: "q13-duel-anbu",
+    objective: { kind: "mini_jeux", amount: 12, label: "Réussir 12 mini-jeux" },
+    rewards: { exp: 10_000, ryo: 8_000, fragments: 200, itemId: "talisman-kage" },
+  },
 ];
 
 export function findQuest(id: string): NpcQuest {
@@ -572,6 +745,7 @@ export interface ClaimResult {
   exp: number;
   ryo: number;
   itemId: string | null;
+  fragments: number;
 }
 
 /** Revendique une quête terminée : retire des actives, verse les récompenses. */
@@ -593,6 +767,7 @@ export function claimQuest(
     exp: Math.floor(quest.rewards.exp * rewardMultiplier),
     ryo: Math.floor(quest.rewards.ryo * rewardMultiplier),
     itemId: quest.rewards.itemId ?? null,
+    fragments: Math.floor((quest.rewards.fragments ?? 0) * rewardMultiplier),
   };
 }
 
@@ -602,6 +777,7 @@ export function questRewardPreview(quest: NpcQuest, multiplier: number): QuestRe
     exp: Math.floor(quest.rewards.exp * multiplier),
     ryo: Math.floor(quest.rewards.ryo * multiplier),
     itemId: quest.rewards.itemId,
+    fragments: Math.floor((quest.rewards.fragments ?? 0) * multiplier),
   };
 }
 

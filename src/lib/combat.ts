@@ -8,6 +8,7 @@
  */
 
 import type { Element } from "./game.ts";
+import type { EventBonuses } from "./events.ts";
 import type { Stats } from "./rpg.ts";
 import type { TeamSynergy } from "./ninja-progression.ts";
 
@@ -160,6 +161,24 @@ export const MISSIONS: Mission[] = [
     unlockLevel: 30,
     enemy: { name: "Sōma, le Démon Scellé", element: "feu", glyph: "魔", atk: 130, hp: 3600 },
     rewards: { exp: 2000, ryo: 2400, fragments: 40 },
+  },
+  {
+    id: "m9-sceau",
+    name: "Le gardien du sceau sacré",
+    description: "Un ancien gardien veille sur le sceau du village depuis des siècles.",
+    rank: "S",
+    unlockLevel: 32,
+    enemy: { name: "Gardien du Sceau", element: "eau", glyph: "結", atk: 140, hp: 4200 },
+    rewards: { exp: 2400, ryo: 2600, fragments: 45 },
+  },
+  {
+    id: "m10-kage",
+    name: "Le Kage des Ombres",
+    description: "La légende du village sort de l'ombre. Seul un vrai Kage peut l'arrêter.",
+    rank: "S",
+    unlockLevel: 34,
+    enemy: { name: "Kage des Ombres", element: "vent", glyph: "影", atk: 160, hp: 5200 },
+    rewards: { exp: 3000, ryo: 3600, fragments: 60 },
   },
 ];
 
@@ -429,14 +448,21 @@ export interface MissionRewards {
 export function missionRewards(
   mission: Mission,
   cleared: string[],
-  rewardMultiplier = 1
+  rewardMultiplier = 1,
+  eventBonus: EventBonuses = {}
 ): MissionRewards {
   const firstClear = !cleared.includes(mission.id);
   const factor = firstClear ? 2 : 1;
   return {
-    exp: Math.floor(mission.rewards.exp * factor * rewardMultiplier),
-    ryo: Math.floor(mission.rewards.ryo * factor * rewardMultiplier),
-    fragments: mission.rewards.fragments * factor,
+    exp: Math.floor(
+      mission.rewards.exp * factor * rewardMultiplier * (1 + (eventBonus.expPct ?? 0) / 100)
+    ),
+    ryo: Math.floor(
+      mission.rewards.ryo * factor * rewardMultiplier * (1 + (eventBonus.ryoPct ?? 0) / 100)
+    ),
+    fragments: Math.floor(
+      mission.rewards.fragments * factor * (1 + (eventBonus.fragmentsPct ?? 0) / 100)
+    ),
     firstClear,
   };
 }

@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { createDefaultState } from "../lib/game.ts";
 import {
   MINI_GAMES,
+  PONT_ROUNDS,
   REFLEXE_SUCCESS_MS,
   SCEAU_MIN_LENGTH,
   difficultyBonus,
   miniGameReward,
   paradeReward,
+  pontReward,
   reflexeReward,
   sceauReward,
   shurikenReward,
@@ -16,8 +18,15 @@ import {
 const PLAYER = createDefaultState(0);
 
 describe("catalogue", () => {
-  it("définit quatre mini-jeux", () => {
-    expect(MINI_GAMES.map((m) => m.id)).toEqual(["reflexe", "sceau", "shuriken", "parade"]);
+  it("définit six mini-jeux", () => {
+    expect(MINI_GAMES.map((m) => m.id)).toEqual([
+      "reflexe",
+      "sceau",
+      "shuriken",
+      "parade",
+      "pont",
+      "enigme",
+    ]);
   });
 });
 
@@ -94,5 +103,19 @@ describe("records", () => {
     ({ best, isRecord } = updateBestScore(best, "shuriken", 9));
     expect(isRecord).toBe(false);
     expect(best.shuriken).toBe(15);
+  });
+});
+
+describe("pont de corde", () => {
+  it("récompense selon la précision sur 5 essais", () => {
+    const fail = pontReward(PLAYER, 1, PONT_ROUNDS);
+    expect(fail.success).toBe(false);
+    expect(fail.ryo).toBeGreaterThanOrEqual(5);
+    const win = pontReward(PLAYER, 4, PONT_ROUNDS);
+    expect(win.success).toBe(true);
+    expect(win.exp).toBeGreaterThan(0);
+    expect(win.ryo).toBeGreaterThan(0);
+    expect(miniGameReward(PLAYER, "pont", 4, PONT_ROUNDS).success).toBe(true);
+    expect(miniGameReward(PLAYER, "pont", 0, 0).success).toBe(false);
   });
 });

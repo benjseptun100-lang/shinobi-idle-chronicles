@@ -5,6 +5,20 @@
 
 import { useMemo, useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
+import { ART } from "../assets/art.ts";
+import {
+  dailyProgress,
+  dailyQuestsFor,
+  rollDailies,
+} from "../lib/dailies.ts";
+import {
+  canClaimStreak,
+  rollStreak,
+  streakRewardFor,
+  STREAK_REWARDS,
+} from "../lib/streak.ts";
+import { eventFor, msUntilEventEnd } from "../lib/events.ts";
+import { weekKeyOf } from "../lib/guild-quest.ts";
 import {
   BUILDINGS,
   NPC_QUESTS,
@@ -27,6 +41,7 @@ const BUILDING_ICONS: Record<BuildingId, { glyph: string; color: string }> = {
   bibliotheque: { glyph: " 巻", color: "#a78bfa" },
   forge: { glyph: " 鍛", color: "#fb923c" },
   echoppe: { glyph: " 市", color: "#34d399" },
+  sanctuaire: { glyph: " 社", color: "#c084fc" },
 };
 
 function formatNumber(n: number): string {
@@ -41,8 +56,18 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const rank = rankForLevel(save.player.level);
   const upcoming = nextRank(save.player.level);
   const expInfo = expToNextLevel(save.player);
-  const stats = computeStats(save.player, save.equipment.equipped);
+  const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
   const building = selected ? findBuilding(selected) : null;
+  const now = Date.now();
+  const dailies = rollDailies(save.dailies, save.quests.counters, now);
+  const todayQuests = dailyQuestsFor(now);
+  const streak = rollStreak(save.streak, now);
+  const streakReward = streakRewardFor(streak.count);
+  const streakClaimable = canClaimStreak(streak, now);
+  const cycleLen = STREAK_REWARDS.length;
+  const streakDayInCycle = ((streak.count - 1) % cycleLen + cycleLen) % cycleLen + 1;
+  const event = eventFor(now);
+  const eventDaysLeft = Math.max(1, Math.ceil(msUntilEventEnd(now) / 86_400_000));
 
   const questsByBuilding = useMemo(() => {
     const map = new Map<BuildingId, NpcQuest[]>();
@@ -95,13 +120,21 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
     if (actions.claimQuestById(quest.id)) {
       const r = questRewardPreview(quest, effects.questRewardMultiplier);
       showToast(
-        `Quête « ${quest.title} » terminée : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.itemId ? ", objet obtenu" : ""}.`
+        `Quête « ${quest.title} » terminée : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō${r.fragments ? `, +${r.fragments} fragments` : ""}${r.itemId ? ", objet obtenu" : ""}.`
       );
     }
   };
 
   return (
     <div className="space-y-4">
+      {/* Le village au crépuscule */}
+      <section className="overflow-hidden rounded-2xl border border-slate-800">
+        <img
+          src={ART.village}
+          alt="Le village au crépuscule"
+          className="h-36 w-full object-cover sm:h-48"
+        />
+      </section>
       {/* Bandeau d'état */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
@@ -262,6 +295,125 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
+          {/* Événement hebdomadaire */}
+          <div className="rounded-2xl border border-fuchsia-500/30 bg-gradient-to-br from-fuchsia-950/50 to-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">
+                {event.icon} {event.name}
+              </h4>
+              <span className="text-[11px] text-fuchsia-300/80">{weekKeyOf(now)}</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">{event.description}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} (fin de la semaine ISO).
+            </p>
+          </div>
+          {/* Série de connexion */}
+          <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-950/50 to-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">🔥 Série de connexion</h4>
+              <span className="text-[11px] font-semibold text-orange-300">
+                Jour {streak.count} — cycle {streakDayInCycle}/7
+              </span>
+            </div>
+            <div className="mt-2 flex gap-1.5">
+              {STREAK_REWARDS.map((r) => (
+                <span
+                  key={r.day}
+                  title={`Jour ${r.day} : +${r.exp} exp, +${r.ryo} ryō${r.fragments > 0 ? `, +${r.fragments} frag.` : ""}`}
+                  className={
+                    "h-2 flex-1 rounded-full transition-colors " +
+                    (r.day <= streakDayInCycle
+                      ? "bg-gradient-to-r from-orange-400 to-amber-400"
+                      : "bg-slate-700")
+                  }
+                />
+              ))}
+            </div>
+            {streakClaimable ? (
+              <button
+                onClick={() => {
+                  const r = actions.claimStreak();
+                  if (r) {
+                    showToast(
+                      `Bonus de connexion : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō` +
+                        (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                        " !"
+                    );
+                  }
+                }}
+                className="mt-2.5 w-full rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-orange-400 transition-colors"
+              >
+                Réclamer le bonus du jour (+{formatNumber(streakReward.exp)} exp, +{formatNumber(streakReward.ryo)} ryō
+                {streakReward.fragments > 0 ? `, +${streakReward.fragments} frag.` : ""})
+              </button>
+            ) : (
+              <p className="mt-2.5 text-xs text-emerald-400">
+                ✓ Bonus du jour réclamé — revenez demain pour poursuivre la série !
+              </p>
+            )}
+          </div>
+          {/* Quêtes du jour */}
+          <div className="rounded-2xl border border-amber-500/25 bg-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">☀️ Quêtes du jour</h4>
+              <span className="text-[11px] text-slate-500">{dailies.dateKey}</span>
+            </div>
+            <ul className="mt-2 space-y-2">
+              {todayQuests.map((q) => {
+                const prog = dailyProgress(q, dailies, save.quests.counters);
+                const done = prog >= q.amount;
+                const claimed = dailies.claimed.includes(q.id);
+                return (
+                  <li key={q.id} className="rounded-lg bg-slate-800/50 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">
+                          {q.label}
+                          {claimed && (
+                            <span className="ml-2 text-xs text-emerald-400">✓ réclamée</span>
+                          )}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">{q.description}</p>
+                      </div>
+                      <span className="whitespace-nowrap text-[11px] text-slate-500">
+                        {prog}/{q.amount}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-700">
+                      <div
+                        className={
+                          "h-full rounded-full transition-all duration-500 " +
+                          (done
+                            ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                            : "bg-slate-500")
+                        }
+                        style={{ width: `${Math.min(100, (prog / q.amount) * 100)}%` }}
+                      />
+                    </div>
+                    {done && !claimed && (
+                      <button
+                        onClick={() => {
+                          const r = actions.claimDailyById(q.id);
+                          if (r) {
+                            showToast(
+                              `Quête « ${q.label} » : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō` +
+                                (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                                "."
+                            );
+                          }
+                        }}
+                        className="mt-2 w-full rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+                      >
+                        Réclamer (+{formatNumber(q.rewards.exp)} exp, +{formatNumber(q.rewards.ryo)} ryō
+                        {q.rewards.fragments > 0 ? `, +${q.rewards.fragments} frag.` : ""})
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
           {building && objective ? (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 animate-fade-in">
               <div className="flex items-start justify-between">
@@ -464,7 +616,8 @@ function QuestRow({
           onClick={() => onClaim(quest)}
           className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-500 transition-colors"
         >
-          Réclamer (+{formatNumber(rewards.exp)} exp, +{formatNumber(rewards.ryo)} ryō)
+          Réclamer (+{formatNumber(rewards.exp)} exp, +{formatNumber(rewards.ryo)} ryō
+          {rewards.fragments ? `, +${rewards.fragments} frag.` : ""})
         </button>
       )}
 

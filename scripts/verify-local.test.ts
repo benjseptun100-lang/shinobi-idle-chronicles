@@ -17,6 +17,7 @@ import {
   computeIdleGains,
   createDefaultState,
   expForLevel,
+  featuredSSR,
   gainExp,
   migrateState,
   multiPullCost,
@@ -26,6 +27,7 @@ import {
 } from "../src/lib/game.ts";
 import {
   BUILDINGS,
+  MAX_ITEM_LEVEL,
   NPC_QUESTS,
   buildingObjective,
   claimQuest,
@@ -36,15 +38,24 @@ import {
   findQuest,
   isQuestComplete,
   questAvailability,
+  questRewardPreview,
   rankForLevel,
   recordQuestEvent,
+  setProgress,
   startQuest,
 } from "../src/lib/rpg.ts";
 import {
+  DISMANTLE_FRAGMENTS,
   buyItem,
+  dismantleFragments,
+  dismantleItem,
+  enhanceCost,
+  enhanceItem,
+  equipItem,
   sellItem,
   shopStock,
   unequipSlot,
+  type OwnedEquipment,
 } from "../src/lib/market.ts";
 import {
   activateVip,
@@ -53,7 +64,14 @@ import {
   vipChestContents,
 } from "../src/lib/payments.ts";
 import {
+  ENIGME_POOL,
+  ENIGME_ROUNDS,
+  MINI_GAMES,
+  PONT_ROUNDS,
+  enigmeReward,
+  miniGameReward,
   paradeReward,
+  pontReward,
   reflexeReward,
   sceauReward,
   shurikenReward,
@@ -88,20 +106,97 @@ import {
   resolveTurn,
 } from "../src/lib/combat.ts";
 import {
+  AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MISSION,
   AFFINITY_RANKS,
+  MAX_AWAKENINGS,
   MAX_GRADE,
+  MAX_NINJA_LEVEL,
   addAffinityPoints,
   affinityBonus,
   affinityRankFor,
+  awakenMultiplier,
+  awakeningCost,
+  awakenNinja,
+  canAwaken,
   canEvolve,
   effectiveNinja,
   evolutionCost,
   evolveNinja,
+  expForNinjaLevel,
+  gainNinjaExp,
   gradeMultiplier,
+  levelMultiplier,
+  TALENTS,
+  TRAINING_NINJA_EXP_PER_SESSION,
+  dojoTrainingCost,
   nextAffinityRank,
+  ninjaExpOf,
+  ninjaLevelOf,
+  statBreakdown,
+  talentBonusOf,
+  talentsOf,
   teamSynergy,
+  trainTeamNinjas,
+  unlockTalent,
 } from "../src/lib/ninja-progression.ts";
+import {
+  DAILY_POOL,
+  claimDaily,
+  createDailiesState,
+  dailyProgress,
+  dailyQuestsFor,
+  dateKeyOf,
+  rollDailies,
+} from "../src/lib/dailies.ts";
+import {
+  ACHIEVEMENTS,
+  claimAchievement,
+  createAchievementsState,
+  evaluateAchievements,
+} from "../src/lib/achievements.ts";
+import {
+  GUILD_QUEST_POOL,
+  claimGuildQuest,
+  createGuildQuestState,
+  guildQuestFor,
+  guildQuestProgress,
+  rollGuildQuest,
+  weekKeyOf,
+} from "../src/lib/guild-quest.ts";
+import {
+  GUILD_BOSS_POOL,
+  bossDamagePerVictory,
+  claimGuildBoss,
+  createGuildBossState,
+  damageGuildBoss,
+  guildBossFor,
+  rollGuildBoss,
+} from "../src/lib/guild-boss.ts";
+import {
+  STREAK_REWARDS,
+  canClaimStreak,
+  claimStreak,
+  createStreakState,
+  rollStreak,
+  streakRewardFor,
+} from "../src/lib/streak.ts";
+import {
+  EVENT_POOL,
+  eventEndsAt,
+  eventExpMultiplier,
+  eventFor,
+  eventFragmentsMultiplier,
+  eventRyoMultiplier,
+  eventSsrBonus,
+  msUntilEventEnd,
+} from "../src/lib/events.ts";
+import {
+  CODEX_MILESTONES,
+  claimCodex,
+  codexStatus,
+  createCodexState,
+} from "../src/lib/codex.ts";
 import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
@@ -111,7 +206,15 @@ import {
   toDomainEntries,
   validateLeaderboardDto,
 } from "../src/lib/leaderboard.ts";
-import { EQUIPMENT, SLOTS, TITLES, unlockedTitles } from "../src/lib/rpg.ts";
+import {
+  EQUIPMENT,
+  SLOTS,
+  TITLES,
+  availableTitles,
+  titleUnlocked,
+  unlockedTitles,
+  type TitleContext,
+} from "../src/lib/rpg.ts";
 import {
   balanceReport,
   contentCompletion,
@@ -216,8 +319,8 @@ test("stats : bonus d'équipement appliqués", () => {
   assert.equal(eq.chakra, base.chakra + 25);
 });
 
-test("village : 5 bâtiments, objectifs cohérents", () => {
-  assert.equal(BUILDINGS.length, 5);
+test("village : 6 bâtiments, objectifs cohérents", () => {
+  assert.equal(BUILDINGS.length, 6);
   const dojo = findBuilding("dojo");
   const o1 = buildingObjective(dojo, 0, 0);
   assert.equal(o1.targetLevel, 1);
@@ -265,6 +368,39 @@ test("quêtes : niveaux de déverrouillage croissants", () => {
   assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
 });
 
+test("quêtes avancées q11-q14 : chaînage niv. 24-30, fragments et objets en récompense", () => {
+  assert.equal(NPC_QUESTS.length, 14);
+  const q11 = findQuest("q11-ligue-ombres");
+  const q12 = findQuest("q12-forge-legendes");
+  const q13 = findQuest("q13-duel-anbu");
+  const q14 = findQuest("q14-voie-kage");
+  assert.equal(q11.unlockLevel, 24);
+  assert.equal(q11.requires, "q10-serment-kage");
+  assert.equal(q12.unlockLevel, 26);
+  assert.equal(q12.requires, "q11-ligue-ombres");
+  assert.equal(q13.unlockLevel, 28);
+  assert.equal(q14.unlockLevel, 30);
+  assert.equal(q14.requires, "q13-duel-anbu");
+  assert.equal(q14.rewards.fragments, 200);
+  assert.equal(q14.rewards.itemId, "talisman-kage");
+
+  // réclamation : les fragments suivent le multiplicateur de récompense
+  const quests = {
+    ...createQuestProgress(),
+    active: { "q14-voie-kage": 12 },
+    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 12 },
+  };
+  const r = claimQuest(q14, quests, 1);
+  assert.equal(r.fragments, 200);
+  assert.equal(r.itemId, "talisman-kage");
+  assert.ok(r.quests.completed.includes("q14-voie-kage"));
+  const r2 = claimQuest(q14, quests, 1.2);
+  assert.equal(r2.fragments, 240);
+  assert.equal(r2.exp, 12_000);
+  assert.equal(questRewardPreview(q11, 1).fragments, 60);
+  assert.equal(questRewardPreview(findQuest("q10-serment-kage"), 1).fragments, 0);
+});
+
 // --- market.ts --------------------------------------------------------------
 
 test("échoppe : le stock exclut les articles VIP", () => {
@@ -275,7 +411,11 @@ test("échoppe : le stock exclut les articles VIP", () => {
 
 test("échoppe : achat, équipement automatique, refus double", () => {
   const rich = { ...createDefaultState(0), ryo: 10_000 };
-  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const empty = {
+    owned: [] as string[],
+    equipped: { arme: null as string | null, artefact: null as string | null, tenue: null as string | null, talisman: null as string | null },
+    levels: {} as Record<string, number>,
+  };
   const r1 = buyItem(rich, empty, "kunai");
   assert.equal(r1.player.ryo, 10_000 - 120);
   assert.equal(r1.equipment.equipped.arme, "kunai");
@@ -286,7 +426,11 @@ test("échoppe : achat, équipement automatique, refus double", () => {
 
 test("échoppe : vente à 50 %, article équipé interdit", () => {
   const rich = { ...createDefaultState(0), ryo: 10_000 };
-  const empty = { owned: [] as string[], equipped: { arme: null as string | null, artefact: null as string | null } };
+  const empty = {
+    owned: [] as string[],
+    equipped: { arme: null as string | null, artefact: null as string | null, tenue: null as string | null, talisman: null as string | null },
+    levels: {} as Record<string, number>,
+  };
   const r1 = buyItem(rich, empty, "kunai");
   assert.throws(() => sellItem(r1.player, r1.equipment, "kunai"));
   const unequipped = unequipSlot(r1.equipment, "arme");
@@ -383,7 +527,7 @@ test("équibrage : espérance SSR et rapport sans incohérence", () => {
   assert.equal(cumulativeExpForLevel(2), 60);
   const report = balanceReport();
   assert.deepEqual(report.warnings, []);
-  assert.equal(report.questCount, 10);
+  assert.equal(report.questCount, NPC_QUESTS.length);
   const fresh = createDefaultState(0);
   assert.equal(contentCompletion(fresh), 0);
   const collector = { ...fresh, ninjas: NINJAS.map((n) => n.id) };
@@ -507,8 +651,8 @@ test("affinités élémentaires : feu > vent > terre > foudre > eau > feu", () =
   assert.equal(affinityMultiplier("feu", null), 1);
 });
 
-test("missions : 8 missions rang D à S, déverrouillage et gains croissants", () => {
-  assert.equal(MISSIONS.length, 8);
+test("missions : 10 missions rang D à S, déverrouillage et gains croissants", () => {
+  assert.equal(MISSIONS.length, 10);
   const levels = MISSIONS.map((m) => m.unlockLevel);
   for (let i = 1; i < levels.length; i++) {
     assert.ok(levels[i] > levels[i - 1], "niveaux de mission non croissants");
@@ -520,7 +664,9 @@ test("missions : 8 missions rang D à S, déverrouillage et gains croissants", (
     );
   }
   assert.equal(RANK_INFO[MISSIONS[0].rank].label, "Rang D");
-  assert.equal(RANK_INFO[MISSIONS[7].rank].label, "Rang S");
+  assert.equal(RANK_INFO[MISSIONS[9].rank].label, "Rang S");
+  assert.equal(findMission("m10-kage").unlockLevel, 34);
+  assert.equal(findMission("m9-sceau").rank, "S");
   assert.throws(() => findMission("inexistante"));
 });
 
@@ -676,6 +822,174 @@ test("évolution : consommation de fragments et ryō, bornes respectées", () =>
   assert.throws(() => evolveNinja(state, "kaen")); // grade maximum
   assert.throws(() => evolveNinja({ ...state, fragments: 0, ryo: 0, ninjaGrades: { kaen: 1 } }, "kaen"));
   assert.throws(() => evolveNinja(state, "inexistant"));
+});
+
+test("évolution : bonus d'affinité à chaque passage de grade", () => {
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"], ryo: 100_000, fragments: 10_000 };
+  state = evolveNinja(state, "kaen");
+  assert.equal(state.ninjaGrades["kaen"], 2);
+  assert.equal(state.ninjaAffinity["kaen"], AFFINITY_PER_EVOLUTION);
+});
+
+test("éveil : grade maximum requis, coûts croissants, plafond et bonus d'affinité", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  let state = {
+    ...createDefaultState(0),
+    ninjas: ["kaen"],
+    team: ["kaen"],
+    ryo: 10_000_000,
+    fragments: 1_000_000,
+    ninjaGrades: { kaen: MAX_GRADE },
+  };
+  assert.throws(() => awakenNinja({ ...state, ninjaGrades: { kaen: 1 } }, "kaen"));
+  assert.throws(() => awakenNinja(state, "inexistant"));
+  const costs = [0, 1, 2].map((a) => awakeningCost(a));
+  for (let i = 1; i < costs.length; i++) {
+    assert.ok(costs[i].fragments > costs[i - 1].fragments);
+    assert.ok(costs[i].ryo > costs[i - 1].ryo);
+  }
+  assert.throws(() => awakeningCost(MAX_AWAKENINGS));
+  assert.ok(canAwaken(0) && !canAwaken(MAX_AWAKENINGS));
+  for (let a = 0; a < MAX_AWAKENINGS; a++) {
+    const cost = awakeningCost(a);
+    const f0 = state.fragments;
+    const r0 = state.ryo;
+    const a0 = state.ninjaAffinity["kaen"] ?? 0;
+    state = awakenNinja(state, "kaen");
+    assert.equal(state.ninjaAwakenings["kaen"], a + 1);
+    assert.equal(state.fragments, f0 - cost.fragments);
+    assert.equal(state.ryo, r0 - cost.ryo);
+    assert.equal(state.ninjaAffinity["kaen"], a0 + AFFINITY_PER_EVOLUTION);
+  }
+  assert.throws(() => awakenNinja(state, "kaen")); // éveil maximum
+  // Statistiques : +10 % par éveil au-delà du grade 5.
+  assert.ok(Math.abs(awakenMultiplier(MAX_AWAKENINGS) - 1.3) < 1e-9);
+  assert.equal(
+    effectiveNinja(kaen, MAX_GRADE, 0, MAX_AWAKENINGS).atk,
+    Math.floor(kaen.atk * (gradeMultiplier(MAX_GRADE) * awakenMultiplier(MAX_AWAKENINGS)))
+  );
+});
+
+test("migration : éveils par défaut à 0 et bornés à 3", () => {
+  const s = migrateState({ ninjas: ["kaen"], ninjaAwakenings: { kaen: 99 } }, 0);
+  assert.equal(s.ninjaAwakenings["kaen"], 3);
+  assert.equal(migrateState(null, 0).ninjaAwakenings["kaen"], undefined);
+});
+
+test("migration : niveaux et exp des ninjas par défaut et bornés", () => {
+  const s = migrateState({ ninjas: ["kaen"], ninjaLevels: { kaen: 99 }, ninjaExp: { kaen: -5 } }, 0);
+  assert.equal(s.ninjaLevels["kaen"], 30);
+  assert.equal(s.ninjaExp["kaen"], 0);
+  assert.equal(migrateState(null, 0).ninjaLevels["kaen"], undefined);
+});
+
+test("bannière : vedette hebdomadaire, pitié = SSR vedette, doublons convertis en fragments", () => {
+  const WEEK = 7 * 24 * 3_600_000;
+  const a = featuredSSR(0);
+  const b = featuredSSR(WEEK);
+  assert.equal(featuredSSR(0).id, a.id); // déterministe
+  assert.notEqual(a.id, b.id); // rotation hebdomadaire (pool SSR > 1)
+  assert.equal(featuredSSR(WEEK).id, b.id);
+  // Pitié en mode bannière : le SSR obtenu est la vedette de la semaine.
+  const feat = featuredSSR();
+  const pityState = { ...createDefaultState(0), ryo: 1_000_000, pity: GACHA.PITY_LIMIT - 1 };
+  const r = pullGacha(pityState, () => 0.999, true);
+  assert.equal(r.outcome.kind, "ninja");
+  if (r.outcome.kind === "ninja") {
+    assert.equal(r.outcome.ninja.rarity, "SSR");
+    assert.equal(r.outcome.ninja.id, feat.id);
+  }
+  assert.equal(r.state.pity, 0);
+  // Doublon de la vedette : +50 fragments, pas de nouveau ninja.
+  const owned = {
+    ...createDefaultState(0),
+    ryo: 1_000_000,
+    ninjas: [feat.id],
+    team: [feat.id],
+  };
+  const r2 = pullGacha(owned, () => 0.01, true); // roll < BANNER_SSR_RATE, puis vedette
+  assert.equal(r2.outcome.kind, "ninja");
+  if (r2.outcome.kind === "ninja") {
+    assert.equal(r2.outcome.isNew, false);
+    assert.equal(r2.outcome.ninja.id, feat.id);
+  }
+  assert.equal(r2.state.fragments, GACHA.DUPLICATE_FRAGMENTS.SSR);
+  assert.equal(r2.state.ninjas.length, 1);
+  // Sans bannière, la pitié donne un SSR quelconque (taux classique).
+  const r3 = pullGacha(pityState, () => 0.999, false);
+  if (r3.outcome.kind === "ninja") assert.equal(r3.outcome.ninja.rarity, "SSR");
+});
+
+test("équipement : amélioration payante croissante, plafond, niveaux et bonus de set dans computeStats", () => {
+  const rich = { ...createDefaultState(0), ryo: 1_000_000 };
+  const empty: OwnedEquipment = {
+    owned: [],
+    equipped: { arme: null, artefact: null, tenue: null, talisman: null },
+    levels: {},
+  };
+  const bought = buyItem(rich, empty, "katana-brume");
+  const player = bought.player;
+  const eq = bought.equipment;
+  assert.equal(eq.levels["katana-brume"] ?? 0, 0);
+  const c0 = enhanceCost(0, "rare");
+  const e1 = enhanceItem(player, eq, "katana-brume");
+  assert.equal(e1.equipment.levels["katana-brume"], 1);
+  assert.equal(e1.player.ryo, player.ryo - c0);
+  assert.ok(enhanceCost(1, "rare") > c0);
+  assert.ok(enhanceCost(0, "epique") > enhanceCost(0, "commun"));
+  assert.throws(() => enhanceItem(player, empty, "katana-brume")); // non possédé
+  const maxedEq: OwnedEquipment = { ...eq, levels: { "katana-brume": MAX_ITEM_LEVEL } };
+  assert.throws(() => enhanceItem({ ...rich, ryo: 10_000_000 }, maxedEq, "katana-brume"));
+  // computeStats intègre le niveau de l'article (+10 % de bonus par niveau).
+  const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+  const one = { arme: "katana-brume" as string | null, artefact: null, tenue: null, talisman: null };
+  const base = computeStats(state, one, {});
+  const up = computeStats(state, one, { "katana-brume": MAX_ITEM_LEVEL });
+  assert.ok(up.force > base.force);
+  // Bonus de set « givre » : katana-brume + foulard-givre équipés.
+  const two = { arme: "katana-brume" as string | null, artefact: "foulard-givre" as string | null, tenue: null, talisman: null };
+  const sp = setProgress(two);
+  assert.equal(sp.length, 1);
+  assert.equal(sp[0].setId, "givre");
+  assert.equal(sp[0].active, true);
+  const withSet = computeStats(state, two, {});
+  const withoutSecond = computeStats(state, one, {});
+  assert.ok(withSet.agilite >= withoutSecond.agilite + 20); // bonus propre du foulard
+  assert.equal(setProgress(one).length, 1); // set partiel non actif
+  assert.equal(setProgress(one)[0].active, false);
+});
+
+test("niveaux de ninja : exp en cascade, plafond, multiplicateur et stats effectives", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+  assert.equal(ninjaLevelOf(state, "kaen"), 1);
+  assert.equal(ninjaExpOf(state, "kaen"), 0);
+  const amount = expForNinjaLevel(1) + expForNinjaLevel(2) + 10;
+  const r = gainNinjaExp(state, "kaen", amount);
+  assert.equal(ninjaLevelOf(r.state, "kaen"), 3);
+  assert.equal(r.levelsGained, 2);
+  assert.equal(ninjaExpOf(r.state, "kaen"), 10);
+  // Ninja non possédé : aucun gain.
+  assert.equal(gainNinjaExp(state, "raiden", 100).levelsGained, 0);
+  // Plafond de niveau : exp remise à zéro.
+  const maxed = gainNinjaExp(
+    { ...state, ninjaLevels: { kaen: MAX_NINJA_LEVEL }, ninjaExp: { kaen: 0 } },
+    "kaen",
+    10_000
+  );
+  assert.equal(ninjaLevelOf(maxed.state, "kaen"), MAX_NINJA_LEVEL);
+  assert.equal(ninjaExpOf(maxed.state, "kaen"), 0);
+  assert.equal(levelMultiplier(1), 1);
+  assert.ok(Math.abs(levelMultiplier(MAX_NINJA_LEVEL) - 1.58) < 1e-9);
+  const base = effectiveNinja(kaen, 1, 0, 0, 1);
+  const lv10 = effectiveNinja(kaen, 1, 0, 0, 10);
+  assert.equal(
+    lv10.atk,
+    Math.floor(kaen.atk * (gradeMultiplier(1) * awakenMultiplier(0) * levelMultiplier(10)))
+  );
+  assert.ok(lv10.atk > base.atk);
 });
 
 test("statistiques effectives : grade et affinité cumulés", () => {
@@ -854,12 +1168,47 @@ test("échoppe : achat et équipement sur les quatre emplacements", () => {
 });
 
 test("titres : déverrouillage par niveau et sélection cohérente", () => {
-  assert.equal(TITLES.length, 6);
+  assert.equal(TITLES.length, 10);
   const atLevel1 = unlockedTitles(1).map((t) => t.id);
-  assert.deepEqual(atLevel1, ["aspirant"]);
+  assert.deepEqual(atLevel1, [
+    "aspirant",
+    "champion-guilde",
+    "collectionneur",
+    "lame-eternelle",
+    "legende-village",
+  ]);
   const atLevel40 = unlockedTitles(40).map((t) => t.id);
-  assert.equal(atLevel40.length, 6);
+  assert.equal(atLevel40.length, 10);
   assert.ok(atLevel40.includes("foudre-kage"));
+});
+
+test("titres à exploits : débloqués par succès, codex ou guilde, pas seulement par niveau", () => {
+  const empty: TitleContext = { achievements: [], codexClaimed: [], inGuild: false };
+  const champion = TITLES.find((t) => t.id === "champion-guilde")!;
+  const collector = TITLES.find((t) => t.id === "collectionneur")!;
+  const lame = TITLES.find((t) => t.id === "lame-eternelle")!;
+  const legende = TITLES.find((t) => t.id === "legende-village")!;
+
+  // niveau 1 mais aucun exploit : rien de débloqué côté exploits
+  assert.ok(availableTitles(1, empty).map((t) => t.id).includes("aspirant"));
+  assert.ok(!titleUnlocked(champion, 1, empty));
+  assert.ok(!titleUnlocked(collector, 1, empty));
+  assert.ok(!titleUnlocked(lame, 1, empty));
+  assert.ok(!titleUnlocked(legende, 1, empty));
+
+  const full: TitleContext = {
+    achievements: ["star-5"],
+    codexClaimed: ["c-8", "c-16"],
+    inGuild: true,
+  };
+  assert.ok(titleUnlocked(champion, 1, full));
+  assert.ok(titleUnlocked(collector, 1, full));
+  assert.ok(titleUnlocked(lame, 1, full));
+  assert.ok(titleUnlocked(legende, 1, full));
+  // niveau 1 : « aspirant » (niveau) + les 4 titres d'exploits = 5
+  assert.equal(availableTitles(1, full).length, 5);
+  // niveau insuffisant bloque même avec l'exploit
+  assert.ok(!titleUnlocked(TITLES.find((t) => t.id === "foudre-kage")!, 30, full));
 });
 
 // --- leaderboard.ts : score de puissance et classement global -------------------
@@ -924,4 +1273,449 @@ test("classement : ligues, DTO serveur validé et rejeté", () => {
   assert.ok(!validateLeaderboardDto(null).ok);
   assert.ok(!validateLeaderboardDto({ ...dto, entries: "pas une liste" }).ok);
   assert.equal(toDomainEntries(dto).length, SAMPLE_LEADERBOARD.length);
+});
+
+// --- dailies.ts : quêtes quotidiennes rotatives ---------------------------------
+
+test("quotidiennes : rotation déterministe de 3 quêtes par jour", () => {
+  const t = Date.now();
+  const a = dailyQuestsFor(t).map((q) => q.id);
+  assert.deepEqual(a, dailyQuestsFor(t).map((q) => q.id));
+  assert.equal(a.length, 3);
+  assert.equal(new Set(a).size, 3);
+  assert.ok(a.every((id) => DAILY_POOL.some((q) => q.id === id)));
+  const next = dailyQuestsFor(t + 86_400_000);
+  assert.equal(next.length, 3);
+  assert.ok(next.every((q) => DAILY_POOL.includes(q)));
+  assert.equal(dateKeyOf(new Date("2026-11-30T10:00:00").getTime()), "2026-11-30");
+});
+
+test("quotidiennes : snapshot de jour, progression delta plafonnée, réclamation unique", () => {
+  const day1 = new Date("2026-11-30T10:00:00").getTime();
+  const day2 = day1 + 86_400_000;
+  const q = dailyQuestsFor(day1)[0];
+  const base = { exp_cumule: 100, victoires: 0, invocations: 0, mini_jeux: 0 };
+  const d = rollDailies(createDailiesState(day1 - 86_400_000), base, day1); // bascule : snapshot figé
+  assert.equal(d.dateKey, dateKeyOf(day1));
+  assert.equal(d.base[q.counter], base[q.counter]);
+  const mid = { ...base, [q.counter]: base[q.counter] + Math.floor(q.amount / 2) };
+  assert.equal(dailyProgress(q, d, mid), Math.floor(q.amount / 2));
+  const full = { ...base, [q.counter]: base[q.counter] + q.amount + 50 };
+  assert.equal(dailyProgress(q, d, full), q.amount); // plafonné à l'objectif
+  assert.throws(() => claimDaily(q, d, mid, day1)); // objectif incomplet
+  const claimed = claimDaily(q, d, full, day1);
+  assert.ok(claimed.claimed.includes(q.id));
+  assert.throws(() => claimDaily(q, claimed, full, day1)); // double réclamation
+  const other = DAILY_POOL.find((x) => !dailyQuestsFor(day1).some((y) => y.id === x.id));
+  if (other) assert.throws(() => claimDaily(other, d, full, day1)); // hors rotation
+  const next = rollDailies(claimed, full, day2); // lendemain : reset
+  assert.equal(next.dateKey, dateKeyOf(day2));
+  assert.deepEqual(next.claimed, []);
+  assert.equal(next.base[q.counter], full[q.counter]);
+});
+
+// --- achievements.ts / guild-quest.ts / pont ----------------------------------
+
+test("succès : évaluation idempotente et réclamation unique", () => {
+  const base = { ...createDefaultState(0), level: 5, ninjas: ["kaen"], team: ["kaen"], ryo: 10_000 };
+  const ctx = {
+    player: base,
+    counters: { exp_cumule: 0, victoires: 0, invocations: 20, mini_jeux: 0 },
+    missionsCleared: 0,
+    miniGames: {},
+    guild: { guildId: "g1", contribution: 0, joinedAt: 0 },
+    vipActive: false,
+  };
+  let st = evaluateAchievements(ctx, createAchievementsState());
+  const ids = [...st.unlocked];
+  for (const id of ["level-5", "first-ninja", "invoker-20", "rich-10k", "guildie"]) {
+    assert.ok(ids.includes(id), id);
+  }
+  assert.ok(!ids.includes("star-5"));
+  st = evaluateAchievements(ctx, st); // idempotent
+  assert.deepEqual([...st.unlocked].sort(), [...ids].sort());
+  assert.throws(() => claimAchievement(st, "star-5")); // pas débloqué
+  const c = claimAchievement(st, "level-5");
+  assert.ok(c.claimed.includes("level-5"));
+  assert.throws(() => claimAchievement(c, "level-5")); // déjà réclamé
+  assert.throws(() => claimAchievement(st, "inconnu"));
+  assert.ok(ACHIEVEMENTS.length >= 12);
+});
+
+test("quête de guilde hebdomadaire : rotation ISO, snapshot, progression, réclamation", () => {
+  const t = Date.now();
+  const key = weekKeyOf(t);
+  assert.match(key, /^\d{4}-W\d{2}$/);
+  const q = guildQuestFor(t);
+  assert.ok(GUILD_QUEST_POOL.includes(q));
+  assert.equal(guildQuestFor(t).id, q.id); // déterministe
+  const membership = { guildId: "g1", contribution: 100, joinedAt: 0 };
+  const prev = createGuildQuestState(t - 8 * 86_400_000); // semaine précédente
+  const st = rollGuildQuest(prev, membership, t); // bascule : snapshot figé
+  assert.equal(st.weekKey, key);
+  assert.equal(st.baseContribution, 100);
+  assert.equal(st.claimed, false);
+  assert.equal(guildQuestProgress(q, st, membership), 0);
+  const full = { ...membership, contribution: 100 + q.amount + 10 };
+  assert.equal(guildQuestProgress(q, st, full), q.amount); // plafonné
+  assert.throws(() => claimGuildQuest(q, st, membership, t)); // incomplet
+  assert.throws(() => claimGuildQuest(q, st, null, t)); // sans guilde
+  const c = claimGuildQuest(q, st, { ...membership, contribution: 100 + q.amount }, t);
+  assert.equal(c.claimed, true);
+  assert.throws(() => claimGuildQuest(q, c, full, t)); // double réclamation
+  const nextWeek = rollGuildQuest(c, full, t + 8 * 86_400_000); // semaine suivante : reset
+  assert.notEqual(nextWeek.weekKey, key);
+  assert.equal(nextWeek.claimed, false);
+});
+
+test("mini-jeu Pont de corde : scoring par précision sur 5 essais", () => {
+  const p = createDefaultState(0);
+  const fail = pontReward(p, 1, PONT_ROUNDS);
+  assert.equal(fail.success, false);
+  assert.ok(fail.ryo >= 5);
+  const win = pontReward(p, 4, PONT_ROUNDS);
+  assert.equal(win.success, true);
+  assert.ok(win.exp > 0 && win.ryo > 0);
+  assert.equal(miniGameReward(p, "pont", 4, PONT_ROUNDS).success, true);
+  assert.equal(MINI_GAMES.length, 6);
+});
+
+test("mini-jeu Énigme du Sage : scoring par bonnes réponses sur 5 questions", () => {
+  const p = { ...createDefaultState(0), level: 1 };
+  assert.equal(ENIGME_ROUNDS, 5);
+  assert.ok(ENIGME_POOL.length >= ENIGME_ROUNDS);
+  for (const q of ENIGME_POOL) {
+    assert.ok(q.answers.length >= 3);
+    assert.ok(q.correct >= 0 && q.correct < q.answers.length);
+  }
+  // 5/5 : succès, grosses récompenses ; 2/5 : échec, consolation en ryō
+  const win = enigmeReward(p, 5, 5);
+  assert.equal(win.success, true);
+  assert.ok(win.exp > 0 && win.ryo > 0);
+  const fail = enigmeReward(p, 1, 5);
+  assert.equal(fail.success, false);
+  assert.equal(fail.exp, 0);
+  assert.ok(fail.ryo >= 5);
+  assert.equal(miniGameReward(p, "enigme", 4, 5).success, true);
+  assert.equal(miniGameReward(p, "enigme", 0, 0).success, false);
+});
+
+// --- talents des ninjas / boss de guilde --------------------------------------
+
+test("talents : achat en fragments, unicité, bonus cumulés dans effectiveNinja", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen");
+  if (!kaen) throw new Error("ninja de test manquant");
+  let state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"], fragments: 1000 };
+  const t0 = TALENTS[0];
+  state = unlockTalent(state, "kaen", t0.id);
+  assert.deepEqual(talentsOf(state, "kaen"), [t0.id]);
+  assert.equal(state.fragments, 1000 - t0.cost);
+  assert.throws(() => unlockTalent(state, "kaen", t0.id)); // déjà débloqué
+  assert.throws(() => unlockTalent(state, "raiden", t0.id)); // non possédé
+  assert.throws(() => unlockTalent(state, "kaen", "inconnu")); // inconnu
+  assert.throws(() => unlockTalent({ ...state, fragments: 0 }, "kaen", TALENTS[1].id)); // fonds insuffisants
+  const bonus = talentBonusOf(state, "kaen");
+  assert.ok(Math.abs(bonus.atk - (TALENTS[0].bonus.atk ?? 0)) < 1e-9);
+  const base = effectiveNinja(kaen, 1, 0, 0, 1);
+  const withTalent = effectiveNinja(kaen, 1, 0, 0, 1, bonus);
+  assert.ok(withTalent.atk > base.atk);
+  // migration : talents par défaut et filtrés
+  const m = migrateState({ ninjas: ["kaen"], ninjaTalents: { kaen: ["fer", 42, "x"] } }, 0);
+  assert.deepEqual(m.ninjaTalents["kaen"], ["fer", "x"]);
+  assert.equal(migrateState(null, 0).ninjaTalents["kaen"], undefined);
+});
+
+test("boss de guilde : rotation hebdo, dégâts par victoire, vaincu puis réclamé une fois", () => {
+  const t = Date.now();
+  const boss = guildBossFor(t);
+  assert.ok(GUILD_BOSS_POOL.includes(boss));
+  assert.equal(guildBossFor(t).id, boss.id); // déterministe
+  const player = { ...createDefaultState(0), level: 10 };
+  const dmg = bossDamagePerVictory(player);
+  assert.equal(dmg, 100 + 10 * 25);
+  let st = createGuildBossState(t);
+  assert.equal(st.hp, boss.hpMax);
+  assert.equal(st.defeated, false);
+  const membership = { guildId: "g1", contribution: 0, joinedAt: 0 };
+  // dégâts jusqu'à la défaite
+  const hits = Math.ceil(boss.hpMax / dmg);
+  for (let i = 0; i < hits; i++) st = damageGuildBoss(st, dmg, t);
+  assert.equal(st.hp, 0);
+  assert.equal(st.defeated, true);
+  assert.throws(() => claimGuildBoss(st, null, t)); // sans guilde
+  assert.throws(() => claimGuildBoss(createGuildBossState(t), membership, t)); // non vaincu
+  const c = claimGuildBoss(st, membership, t);
+  assert.equal(c.claimed, true);
+  assert.throws(() => claimGuildBoss(c, membership, t)); // double réclamation
+  // semaine suivante : nouveau boss
+  const next = rollGuildBoss(c, t + 8 * 86_400_000);
+  assert.notEqual(next.weekKey, st.weekKey);
+  assert.equal(next.hp, guildBossFor(t + 8 * 86_400_000).hpMax);
+  assert.equal(next.defeated, false);
+});
+
+// --- missions rang S supplémentaires / entraînement au dojo ---------------
+
+test("missions S : boss Kage des Ombres et gardien du sceau bien calibrés", () => {
+  const m10 = findMission("m10-kage");
+  const m9 = findMission("m9-sceau");
+  assert.equal(m10.rank, "S");
+  assert.equal(m10.enemy.hp, 5200);
+  assert.ok(m10.rewards.exp > findMission("m8-demon").rewards.exp);
+  assert.ok(m9.rewards.exp > findMission("m8-demon").rewards.exp - 1);
+  assert.ok(m9.unlockLevel > findMission("m8-demon").unlockLevel);
+});
+
+test("entraînement au dojo : coût en ryō, exp offerte à chaque membre du groupe", () => {
+  assert.equal(dojoTrainingCost(1), 200);
+  assert.equal(dojoTrainingCost(5), 1000);
+  let state = {
+    ...createDefaultState(0),
+    ninjas: ["kaen", "raiden"],
+    team: ["kaen", "raiden"],
+    ryo: 5000,
+  };
+  const next = trainTeamNinjas(state, 2);
+  assert.equal(next.ryo, 5000 - 400);
+  // 150 exp offers -> niveau 3 (65 + 80 consommés en paliers), reste 5
+  assert.equal(ninjaLevelOf(next, "kaen"), 3);
+  assert.equal(ninjaLevelOf(next, "raiden"), 3);
+  assert.equal(ninjaExpOf(next, "kaen"), 2 * TRAINING_NINJA_EXP_PER_SESSION - expForNinjaLevel(1) - expForNinjaLevel(2));
+  assert.throws(() => trainTeamNinjas({ ...state, team: [] }, 1)); // groupe vide
+  assert.throws(() => trainTeamNinjas({ ...state, ryo: 10 }, 1)); // fonds insuffisants
+});
+
+// --- série de connexion ----------------------------------------------------
+
+test("série de connexion : incrément jour consécutif, reset après un trou, réclamation unique, cycle de 7", () => {
+  const noon = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
+  const day0 = noon(2025, 0, 10);
+  const day1 = day0 + 86_400_000;
+  const day5 = day0 + 5 * 86_400_000;
+
+  let st = createStreakState(day0);
+  assert.equal(st.count, 1);
+  assert.equal(st.lastDay, dateKeyOf(day0));
+
+  // même jour : aucun changement
+  st = rollStreak(st, day0 + 3_600_000);
+  assert.equal(st.count, 1);
+
+  // jour suivant consécutif : +1, bonus réclamable
+  st = rollStreak(st, day1);
+  assert.equal(st.count, 2);
+  assert.ok(canClaimStreak(st, day1));
+
+  // réclamation unique par jour
+  const claimed = claimStreak(st, day1);
+  assert.equal(claimed.claimedDay, dateKeyOf(day1));
+  assert.ok(!canClaimStreak(claimed, day1));
+  assert.throws(() => claimStreak(claimed, day1));
+
+  // trou de plusieurs jours : reset à 1, bonus du nouveau jour à nouveau réclamable
+  st = rollStreak(claimed, day5);
+  assert.equal(st.count, 1);
+  assert.equal(st.claimedDay, null);
+  assert.ok(canClaimStreak(st, day5));
+
+  // cycle de récompenses : jour 7 = 1000 exp / 1500 ryō / 50 fragments, puis boucle
+  assert.equal(STREAK_REWARDS.length, 7);
+  const r7 = streakRewardFor(7);
+  assert.equal(r7.day, 7);
+  assert.equal(r7.exp, 1_000);
+  assert.equal(r7.ryo, 1_500);
+  assert.equal(r7.fragments, 50);
+  assert.equal(streakRewardFor(8).day, 1);
+  assert.equal(streakRewardFor(14).day, 7);
+});
+
+// --- événement hebdomadaire ------------------------------------------------
+
+test("événement hebdo : rotation ISO déterministe, bonus appliqués (idle, missions, SSR)", () => {
+  const monday = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
+  const w0 = monday(2026, 0, 5); // un lundi
+  // déterministe, et 4 semaines consécutives couvrent les 4 événements
+  const ids = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    const t = w0 + i * 7 * 86_400_000;
+    const ev = eventFor(t);
+    assert.equal(ev.id, eventFor(t).id);
+    ids.add(ev.id);
+  }
+  assert.equal(ids.size, 4);
+  assert.equal(EVENT_POOL.length, 4);
+
+  // fin de semaine = lundi suivant 00:00 locale
+  const end = eventEndsAt(w0 + 86_400_000);
+  assert.equal(new Date(end).getDay(), 1);
+  assert.equal(new Date(end).getHours(), 0);
+  assert.ok(msUntilEventEnd(w0) > 0 && msUntilEventEnd(w0) <= 7 * 86_400_000);
+
+  // multiplicateurs dérivés des bonus de l'événement
+  const ev = eventFor(w0);
+  const b = ev.bonuses;
+  assert.equal(eventExpMultiplier(ev), 1 + (b.expPct ?? 0) / 100);
+  assert.equal(eventRyoMultiplier(ev), 1 + (b.ryoPct ?? 0) / 100);
+  assert.equal(eventFragmentsMultiplier(ev), 1 + (b.fragmentsPct ?? 0) / 100);
+  assert.equal(eventSsrBonus(ev), (b.ssrPct ?? 0) / 100);
+  assert.equal(eventExpMultiplier(null), 1);
+  assert.equal(eventSsrBonus(null), 0);
+
+  // gains hors-ligne avec bonus d'événement
+  const st = { ...createDefaultState(0), lastSeenAt: 0 };
+  const rates = { expPerHour: 100, ryoPerHour: 50 };
+  const plain = computeIdleGains(st, rates, 3_600_000);
+  const boosted = computeIdleGains(st, rates, 3_600_000, { expPct: 20, ryoPct: 30 });
+  assert.equal(plain.exp, 100);
+  assert.equal(plain.ryo, 50);
+  assert.equal(boosted.exp, 120);
+  assert.equal(boosted.ryo, 65);
+
+  // récompenses de mission avec bonus d'événement (première victoire x2 incluse)
+  const m = findMission("m1-patrouille");
+  const rPlain = missionRewards(m, [], 1);
+  const rEv = missionRewards(m, [], 1, { expPct: 20, ryoPct: 30, fragmentsPct: 50 });
+  assert.equal(rPlain.exp, m.rewards.exp * 2);
+  assert.equal(rEv.exp, Math.floor(m.rewards.exp * 2 * 1.2));
+  assert.equal(rEv.ryo, Math.floor(m.rewards.ryo * 2 * 1.3));
+  assert.equal(rEv.fragments, Math.floor(m.rewards.fragments * 2 * 1.5));
+  assert.deepEqual(missionRewards(m, [], 1, {}), rPlain);
+
+  // taux SSR boosté : un roll de 0.035 rate le SSR de base (3 %) mais touche avec +2 %
+  const rich = { ...createDefaultState(0), ryo: 10_000 };
+  const roll035 = () => 0.035;
+  const noBonus = pullGacha(rich, roll035);
+  assert.ok(noBonus.outcome.kind === "ninja" && noBonus.outcome.ninja.rarity === "SR");
+  const withBonus = pullGacha(rich, roll035, false, 0.02);
+  assert.ok(withBonus.outcome.kind === "ninja" && withBonus.outcome.ninja.rarity === "SSR");
+});
+
+// --- codex ------------------------------------------------------------------
+
+test("codex : paliers de collection, progression et réclamation unique", () => {
+  const all = NINJAS.map((n) => n.id);
+  const ssrIds = NINJAS.filter((n) => n.rarity === "SSR").map((n) => n.id);
+  let state = createCodexState();
+  const emptyCtx = { ownedIds: [] as string[], grades: {} as Record<string, number> };
+
+  // rien d'atteint au départ
+  assert.ok(codexStatus(emptyCtx, state).every((s) => !s.met));
+  assert.throws(() => claimCodex(state, emptyCtx, "c-4"));
+  assert.throws(() => claimCodex(state, emptyCtx, "inconnu"));
+
+  // 4 ninjas -> c-4 atteint, réclamable une seule fois
+  const ctx4 = { ownedIds: all.slice(0, 4), grades: {} };
+  const st4 = codexStatus(ctx4, state);
+  assert.ok(st4.find((s) => s.milestone.id === "c-4")!.met);
+  assert.throws(() => claimCodex(state, ctx4, "c-16")); // pas encore atteint
+  state = claimCodex(state, ctx4, "c-4");
+  assert.ok(state.claimed.includes("c-4"));
+  assert.throws(() => claimCodex(state, ctx4, "c-4")); // déjà réclamé
+
+  // 7 SSR -> c-ssr-all atteint, mais pas c-8 (seulement 7 ninjas)
+  const ctxSsr = { ownedIds: ssrIds, grades: {} };
+  const stSsr = codexStatus(ctxSsr, state);
+  assert.ok(stSsr.find((s) => s.milestone.id === "c-ssr-all")!.met);
+  const s8 = stSsr.find((s) => s.milestone.id === "c-8")!;
+  assert.equal(s8.met, false);
+  assert.equal(s8.current, 7);
+  assert.equal(s8.target, 8);
+
+  // collection complète avec 5 ninjas au grade 5
+  const ctxAll = {
+    ownedIds: all,
+    grades: Object.fromEntries([
+      ...all.slice(0, 5).map((id) => [id, 5] as const),
+      ...all.slice(5).map((id) => [id, 3] as const),
+    ]),
+  };
+  assert.equal(CODEX_MILESTONES.length, 7);
+  let s2 = state;
+  for (const x of codexStatus(ctxAll, s2)) {
+    if (x.met && !x.claimed) s2 = claimCodex(s2, ctxAll, x.milestone.id);
+  }
+  const st2 = codexStatus(ctxAll, s2);
+  assert.ok(st2.filter((x) => x.met).every((x) => x.claimed));
+  assert.ok(st2.filter((x) => !x.met).every((x) => !x.claimed));
+  assert.ok(st2.find((x) => x.milestone.id === "c-16")!.met);
+  assert.ok(st2.find((x) => x.milestone.id === "c-g5-5")!.met);
+});
+
+// --- détail des statistiques --------------------------------------------------
+
+test("détail des stats : statBreakdown décompose grade/éveil/niveau/affinité/talents", () => {
+  const kaen = NINJAS.find((n) => n.id === "kaen")!;
+  const talents = { atk: 0.1, hp: 0.2, chakra: 0.05, dmg: 0.15 };
+  const bd = statBreakdown(kaen, 3, 100, 1, 10, talents);
+  assert.equal(bd.base.atk, kaen.atk);
+  assert.equal(bd.base.hp, kaen.hp);
+  assert.equal(bd.sources.length, 5);
+  assert.equal(bd.sources[0].label, "Grade 3★");
+  assert.equal(bd.sources[0].mult, gradeMultiplier(3));
+  assert.equal(bd.sources[1].mult, awakenMultiplier(1));
+  assert.equal(bd.sources[2].mult, levelMultiplier(10));
+  assert.equal(bd.sources[3].dmgBonus, affinityBonus(100) - 1);
+  assert.equal(bd.sources[4].dmgBonus, 0.15);
+  assert.equal(bd.sources[4].atkBonus, 0.1);
+  // le total correspond à effectiveNinja
+  assert.deepEqual(bd.total, effectiveNinja(kaen, 3, 100, 1, 10, talents));
+  // sans bonus : tous les multiplicateurs valent 1, total = base
+  const plain = statBreakdown(kaen);
+  assert.ok(
+    plain.sources.every(
+      (s) => s.mult === 1 && s.dmgBonus === 0 && s.atkBonus === 0 && s.hpBonus === 0 && s.chakraBonus === 0
+    )
+  );
+  assert.equal(plain.total.atk, kaen.atk);
+  assert.equal(plain.total.hp, kaen.hp);
+});
+
+// --- bâtiment Sanctuaire ------------------------------------------------------
+
+test("sanctuaire : 6e bâtiment (niv. 14), bonus de fragments de missions par niveau", () => {
+  const s = findBuilding("sanctuaire");
+  assert.equal(s.unlockLevel, 14);
+  assert.ok(s.levels.length >= 4);
+  const fx0 = computeBuildingEffects({});
+  assert.equal(fx0.missionFragmentsMultiplier, 1);
+  const fx2 = computeBuildingEffects({ sanctuaire: 2 });
+  assert.ok(Math.abs(fx2.missionFragmentsMultiplier - 1.3) < 1e-9);
+  // les autres effets restent neutres
+  assert.equal(fx2.idleExpMultiplier, 1);
+  // objectif de montée générique
+  const o = buildingObjective(s, 0, 0);
+  assert.equal(o.targetLevel, 1);
+  assert.equal(o.cost, 1200);
+});
+
+// --- démantèlement en fragments ---------------------------------------------
+
+test("démantèlement : fragments selon rareté et niveau, interdit si équipé", () => {
+  assert.equal(DISMANTLE_FRAGMENTS.commun, 5);
+  assert.equal(DISMANTLE_FRAGMENTS.rare, 15);
+  assert.equal(DISMANTLE_FRAGMENTS.epique, 40);
+  assert.equal(dismantleFragments({ id: "x", name: "x", slot: "arme", rarity: "rare", bonuses: {}, price: 100 } as never, 3), 15 + 6);
+
+  const empty: OwnedEquipment = { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null }, levels: {} };
+  const rich = { ...createDefaultState(0), ryo: 100_000 };
+  const b = buyItem(rich, empty, "katana-brume"); // rare, auto-équipé à l'achat
+  const withLevel = enhanceItem(b.player, b.equipment, "katana-brume"); // +1 niveau
+  assert.equal(withLevel.equipment.levels["katana-brume"], 1);
+
+  // démanteler un article équipé est interdit
+  assert.throws(() => dismantleItem(withLevel.player, withLevel.equipment, "katana-brume"));
+
+  // équiper/déséquiper conserve les niveaux d'amélioration
+  const requipped = equipItem(unequipSlot(withLevel.equipment, "arme"), "katana-brume");
+  assert.equal(requipped.levels["katana-brume"], 1);
+
+  // démantèlement : 15 (rare) + 2 x niveau 1 = 17 fragments, article retiré
+  const unequipped = unequipSlot(withLevel.equipment, "arme");
+  const d = dismantleItem(withLevel.player, unequipped, "katana-brume");
+  assert.equal(d.gained, 17);
+  assert.equal(d.player.fragments, withLevel.player.fragments + 17);
+  assert.ok(!d.equipment.owned.includes("katana-brume"));
+  assert.equal(d.equipment.levels["katana-brume"], undefined);
+  assert.throws(() => dismantleItem(d.player, d.equipment, "katana-brume")); // plus possédé
+  assert.throws(() => dismantleItem(rich, empty, "kunai")); // non possédé
 });

@@ -6,8 +6,8 @@ même hors-ligne (gains idle plafonnés à 8 heures).
 
 ## Stack technique
 
-- **TanStack Start v1** (React 19, SSR/Edge) avec Vite
-- **@tanstack/react-router** : routes racine (`src/routes/__root.tsx`) et page de jeu (`src/routes/index.tsx`)
+- **React 19** avec Vite (SPA côté client, montage `src/main.tsx` -> `src/App.tsx`)
+- **Fonctions serverless Vercel** (`api/*.ts`) : endpoints `/api/*` (web Request/Response)
 - **Tailwind CSS v4** (`src/styles.css`)
 - **Vitest** pour les tests
 - **zod** pour la validation des sauvegardes
@@ -23,60 +23,76 @@ npm run typecheck  # tsc --noEmit
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
 > s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 52 vérifications passent.
+> (modules purs uniquement, sans dépendance). 77 vérifications passent.
 
 ## Architecture
 
 | Fichier | Rôle |
 | --- | --- |
-| `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
-| `src/lib/rpg.ts` | Rangs de shinobi, statistiques, bâtiments du village (objectifs par niveau), 10 quêtes PNJ déverrouillées par niveau et par prérequis |
-| `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 8 missions rang D à S, six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
-| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5) et évolution contre fragments et ryō, rang d'affinité E à S nourri par les exploits, statistiques effectives, synergie du groupe actif |
+| `src/lib/game.ts` | Moteur pur : progression, invocations (pitié SSR à 60 tirages, SR garanti à 100 fragments, bannière à taux up avec vedette hebdomadaire, doublons convertis en fragments), dégâts, chakra, gains hors-ligne, migration des sauvegardes |
+| `src/lib/rpg.ts` | Rangs de shinobi, statistiques (niveaux d'équipement et bonus de set inclus), bâtiments du village (objectifs par niveau), 14 quêtes PNJ déverrouillées par niveau et par prérequis (récompenses exp, ryō, fragments et équipement) |
+| `src/lib/combat.ts` | Combats de missions : affinités élémentaires (feu > vent > terre > foudre > eau), 10 missions rang D à S (dont boss Kage des Ombres niv. 34), six options de tour (attaque, jutsu, concentration, soin, esquive, assaut de groupe), récompenses doublées à la première victoire |
+| `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives avec détail des sources (`statBreakdown` : grade, éveil, niveau, affinité, talents), synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
-| `src/lib/mini-games.ts` | Règles de scoring pures des quatre mini-jeux, bonus de difficulté par niveau, records |
+| `src/lib/mini-games.ts` | Règles de scoring pures des six mini-jeux (Réflexe, Sceau, Shuriken, Parade, Pont de corde, Énigme du Sage : 5 questions, banque de 8), bonus de difficulté par niveau, records |
+| `src/lib/dailies.ts` | Quêtes quotidiennes rotatives : 3 quêtes/jour (tirage déterministe par date), progression = delta des compteurs depuis le snapshot de début de jour, réclamation unique par jour |
+| `src/lib/achievements.ts` | Succès : 13 paliers évalués sur le contexte de jeu (niveau, collection, grades/éveils, missions, records, guilde, VIP), débloqués puis réclamés une fois pour leurs récompenses |
+| `src/lib/guild-quest.ts` | Quête de guilde hebdomadaire : rotation par semaine ISO, progression = delta de contribution depuis le snapshot, réclamation unique par semaine |
+| `src/lib/guild-boss.ts` | Boss de guilde hebdomadaire : rotation par semaine ISO, dégâts = 100 + 25 × niveau par victoire de mission, récompense réclamable une fois quand PV = 0 |
+| `src/lib/streak.ts` | Série de connexion : jours consécutifs (clé de jour locale), remise à zéro après un trou, bonus réclamable une fois par jour sur un cycle de 7 jours (exp, ryō, fragments) |
+| `src/lib/events.ts` | Événement hebdomadaire mondial : rotation déterministe par semaine ISO (4 événements), bonus globaux d'exp, ryō, fragments et taux de SSR appliqués aux gains hors-ligne, missions et invocations |
+| `src/lib/codex.ts` | Codex de collection : 7 paliers évalués sur les ninjas possédés et leurs grades (4/8/12/16 ninjas, tous les SSR, 3 puis 5 ninjas 5★), réclamables une fois pour leurs récompenses |
 | `src/lib/checkout-core.ts` | Noyau du tunnel VIP : validation des requêtes, sessions, webhooks, actions (pur et testable) |
 | `src/lib/guilds.ts` | Guildes : adhésion, contributions, bonus de guilde (1 % par membre, plafonné à 10 %), classements |
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
 | `src/lib/guilds-server.ts` | Guildes en ligne : DTO serveur, réconciliation locale/serveur (max des contributions), vues agrégées |
 | `src/lib/balance-config.ts` | Préréglages de gacha (standard, généreux, difficile) avec validation automatique des incohérences |
-| `src/routes/api/guilds.ts` | Route serveur /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
-| `src/routes/api/leaderboard.ts` | Route serveur /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
-| `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
-| `src/routes/api/checkout.ts` | Route serveur POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
-| `src/routes/api/webhook.ts` | Route serveur POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
-| `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, gestion des quatre emplacements |
+| `src/assets/art.ts` + `art/` | Illustrations « L'Ombre contre le monde shinobi » (personnages originaux) : bannière, village, héros, 16 portraits de ninjas et 10 antagonistes de missions, en WebP ; `scripts/build-art.mjs` les décode vers `public/art/` avant `dev` et `build` |
+| `api/guilds.ts` | Fonction Vercel /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
+| `api/leaderboard.ts` | Fonction Vercel /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
+| `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils, niveaux/exp, talents et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
+| `api/checkout.ts` | Fonction Vercel POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
+| `api/webhook.ts` | Fonction Vercel POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
+| `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, démantèlement en fragments d'invocation (base selon la rareté, +2 par niveau), amélioration des articles (5 niveaux, +10 % de bonus par niveau), gestion des quatre emplacements |
 | `src/components/combat-arena.tsx` | Arène de combat : sélection de missions, six options de tour, barres de vie et de chakra, journal animé, écrans de victoire et de défaite |
 | `src/components/leaderboard-panel.tsx` | Classement global : score de puissance détaillé, ligue, rang mondial, personnalisation (avatar, couleur, titre) |
 | `src/components/ninja-portrait.tsx` | Portrait SVG de ninja par élément, cadré sans déformation, anneau de rareté |
-| `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement et vente |
+| `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement, amélioration, vente et démantèlement en fragments |
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
-| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s, autosave 10 s, actions (invocations simples et x10, missions, quêtes, bâtiments, groupe actif, évolution, profil) |
-| `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, journal de quêtes |
-| `src/components/ninja-hub.tsx` | Profil, invocations, mini-jeux, guildes |
-| `src/components/mini-games.tsx` | Quatre mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre |
+| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
+| `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, événement hebdomadaire, série de connexion, quêtes du jour et journal de quêtes |
+| `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, détail des statistiques par source, guildes (quête et boss hebdomadaires), succès et codex de collection |
+| `src/components/mini-games.tsx` | Six mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde, Énigme du Sage (quiz) |
 
 ## Roadmap
 
 1. [x] Carte interactive du village : objectifs de bâtiments et quêtes PNJ déverrouillées par niveau ; cadrage de l'illustration corrigé (viewBox 4:3, aucune déformation).
 2. [x] Rangs, équipement et gains hors-ligne : rangs, idle et équipement livrés ; coffre VIP branché au hook.
-6. [x] Combats de missions : affinités élémentaires, 8 missions rang D à S (niveaux 1 à 30), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
-7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades et évolution des ninjas, rang d'affinité E à S, inventaire à quatre emplacements, personnalisation (avatar, couleur, titres), classement global avec ligues.
-3. [x] Mini-jeux : quatre jeux avec records sauvegardés et animations (fade-in, pop, shake) ; respect de `prefers-reduced-motion`.
+6. [x] Combats de missions : affinités élémentaires, 10 missions rang D à S (niveaux 1 à 34, dont le boss Kage des Ombres), actions tour par tour, récompenses doublées à la première victoire, fragments d'invocation en butin.
+7. [x] Profondeur de jeu : six options de combat (soin, esquive, assaut de groupe), groupe actif avec meneur et synergie, grades, évolution et éveil des ninjas (jusqu'à 3 éveils au-delà de 5★, bonus d'affinité à chaque évolution/éveil, bandeau animé), niveaux de ninja (exp des missions, +2 % par niveau), bannière d'invocation à taux up (vedette hebdomadaire, doublons = fragments), inventaire à quatre emplacements avec amélioration (5 niveaux) et bonus de set, rang d'affinité E à S, personnalisation (avatar, couleur, titres), classement global avec ligues.
+3. [x] Mini-jeux : six jeux avec records sauvegardés et animations (fade-in, pop, shake) : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde, Énigme du Sage ; respect de `prefers-reduced-motion`.
 4. [x] Marché / Échoppe : achat/vente sur quatre emplacements (arme, artefact, tenue, talisman).
 5. [x] Tunnel d'abonnement VIP : bouton d'abonnement branché à `/api/checkout` (mode démo sans clé), webhook `/api/webhook`, coffre mensuel, activation et annulation.
 
 ## Contenu de jeu
 
-- 16 ninjas (7 SSR : Kaen, Raiden, Suzume, Yuki, Akuma, Ryūji, Kaguya ; 9 SR), chacun illustré par un portrait SVG élémentaire, gradable de 1 à 5 étoiles (jusqu'à +60 % de statistiques) et lié au joueur par un rang d'affinité E à S (+2 % de dégâts par palier).
-- Invocation simple (500 ryō) et invocation x10 (4 500 ryō, -10 %) garantissant au moins un ninja SR.
+- 16 ninjas (7 SSR : Kaen, Raiden, Suzume, Yuki, Akuma, Ryūji, Kaguya ; 9 SR), chacun illustré par un portrait SVG élémentaire, gradable de 1 à 5 étoiles (jusqu'à +60 % de statistiques), éveillable jusqu'à 3 fois au-delà du grade 5 (+10 % de statistiques par éveil, ◆) et lié au joueur par un rang d'affinité E à S (+2 % de dégâts par palier). Chaque évolution ou éveil renforce l'affinité de +25 points.
+- Invocation simple (500 ryō) et invocation x10 (4 500 ryō, -10 %) garantissant au moins un ninja SR ; bannière à taux up (6 % de SSR, vedette hebdomadaire garantie à la pitié 60) ; doublon = fragments (SR +25, SSR +50).
+- Chaque ninja progresse en niveau (1 à 30) grâce à l’exp des missions (+2 % de statistiques par niveau).
 - Groupe actif de trois ninjas : le meneur prête son élément et son jutsu, les partenaires déclenchent l'assaut de groupe, et les éléments distincts offrent une synergie d'attaque.
 - Six options de combat : attaque, jutsu, concentration (chakra et garde), sutra de soin (2 par combat), esquive (60 %), assaut de groupe (1 par combat).
-- Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles, dont 7 nouveaux.
-- Personnalisation : avatar, couleur d'accent et six titres déverrouillés par niveau.
+- Inventaire à quatre emplacements (arme, artefact, tenue, talisman) et 14 articles : amélioration payante jusqu'au niveau 5 (+10 % de bonus par niveau), 4 bonus de set (2 pièces équipées) et démantèlement des articles non équipés en fragments d'invocation (5/15/40 selon la rareté, +2 par niveau) pour financer évolutions, éveils et talents.
+- Personnalisation : avatar, couleur d'accent et 10 titres déverrouillés par niveau ou par exploit (guilde rejointe, palier codex, succès 5★).
 - Classement global : score de puissance détaillé, cinq ligues, rang mondial fusionné avec les rivaux.
-- 10 quêtes PNJ, du niveau 1 au niveau 22, avec chaînes de prérequis et récompenses d'équipement.
-- 8 missions de combat rang D à S, du niveau 1 au niveau 30, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
+- 14 quêtes PNJ, du niveau 1 au niveau 30, avec chaînages de prérequis et récompenses d'équipement, de ryō, d'exp et de fragments (q11 à q14).
+- 3 quêtes quotidiennes rotatives (tirage déterministe par date) sur les compteurs exp/victoires/invocations/mini-jeux : récompenses exp, ryō et fragments, réclamables une fois par jour.
+- Chaque ninja a 5 talents achetables en fragments (Voie du fer, Peau de pierre, Chakra profond, Jutsu affûté, Voie du Kage).
+- Boss de guilde hebdomadaire (rotation ISO) : les victoires de missions des membres infligent des dégâts ; récompense de guilde à PV = 0.
+- 10 missions de combat rang D à S, du niveau 1 au niveau 34, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
+- Entraînement au dojo : séances payantes en ryō (200 ryō/séance) offrant +75 exp de ninja à chaque membre du groupe actif (boutons ×1/×5 dans le Hub).
+- Série de connexion : 🔥 bonus quotidien réclamable une fois par jour, sur un cycle de 7 jours (jusqu'à 1 000 exp, 1 500 ryō et 50 fragments le jour 7) ; la série repart à 1 après un jour manqué.
+- Événement hebdomadaire mondial (rotation par semaine ISO, 4 événements : Brasier, Fortune, Tempêtes, Festival du Village) : bonus globaux d'exp, de ryō, de fragments et de taux de SSR, appliqués aux gains hors-ligne, aux récompenses de missions et aux invocations.
+- Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
-- 5 bâtiments, 6 rangs, 4 mini-jeux avec records, 3 guildes avec classement, 8 rivaux au classement mondial.
+- 6 bâtiments (dont le Sanctuaire, niv. 14 : +15 % de fragments de mission par niveau), 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.

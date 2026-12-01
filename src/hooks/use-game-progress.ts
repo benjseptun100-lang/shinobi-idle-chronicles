@@ -29,6 +29,22 @@ import {
   type FullSave,
 } from "../lib/game-save.ts";
 import {
+  claimDaily,
+  dailyQuestsFor,
+  rollDailies,
+} from "../lib/dailies.ts";
+import {
+  ACHIEVEMENTS,
+  claimAchievement,
+  evaluateAchievements,
+} from "../lib/achievements.ts";
+import { CODEX_MILESTONES, claimCodex, type CodexContext } from "../lib/codex.ts";
+import {
+  claimGuildQuest,
+  guildQuestFor,
+  rollGuildQuest,
+} from "../lib/guild-quest.ts";
+import {
   buildingObjective,
   claimQuest,
   computeBuildingEffects,
@@ -41,14 +57,37 @@ import {
   type QuestProgressState,
   type Slot,
 } from "../lib/rpg.ts";
-import { buyItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
+import { buyItem, dismantleItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import {
+  AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MINI_GAME,
   AFFINITY_PER_MISSION,
+  NINJA_EXP_PER_MISSION,
   addAffinityPoints,
+  awakenNinja as awakenNinjaState,
+  awakeningsOf,
   evolveNinja as evolveNinjaState,
+  gainNinjaExp,
+  gradeOf,
+  trainTeamNinjas,
+  unlockTalent as unlockTalentState,
+  type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
+import {
+  bossDamagePerVictory,
+  claimGuildBoss,
+  guildBossFor,
+  rollGuildBoss,
+} from "../lib/guild-boss.ts";
+import {
+  canClaimStreak,
+  claimStreak,
+  rollStreak,
+  streakRewardFor,
+  type StreakReward,
+} from "../lib/streak.ts";
+import { eventFor, eventSsrBonus } from "../lib/events.ts";
 import {
   miniGameReward,
   updateBestScore,
@@ -65,6 +104,7 @@ import {
 import {
   activateVip,
   deactivateVip,
+  isVipActive,
   openVipChest,
   vipChestAvailable,
   vipChestContents,
@@ -83,19 +123,32 @@ export interface UseGameProgress {
     addRyo: (amount: number) => void;
     pull: () => GachaResult | null;
     pullMulti: () => GachaMultiResult | null;
+    pullBanner: () => GachaResult | null;
+    pullMultiBanner: () => GachaMultiResult | null;
     setPseudo: (pseudo: string) => void;
     startQuestById: (questId: string) => void;
     claimQuestById: (questId: string) => boolean;
+    claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
+    claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
+    unlockTalent: (ninjaId: string, talentId: string) => boolean;
+    trainTeam: (sessions: number) => boolean;
+    claimStreak: () => StreakReward | null;
     recordVictory: () => void;
     recordMiniGame: () => void;
     upgradeBuilding: (buildingId: BuildingId) => boolean;
     investBuildingExp: (buildingId: BuildingId, amount: number) => void;
     buyEquipment: (itemId: string) => boolean;
     sellEquipment: (itemId: string) => boolean;
+    dismantleEquipment: (itemId: string) => number | null;
+    enhanceEquipment: (itemId: string) => boolean;
     equipEquipment: (itemId: string) => void;
     unequipEquipment: (slot: Slot) => void;
     setTeamOrder: (ids: string[]) => void;
     evolveNinjaById: (ninjaId: string) => boolean;
+    awakenNinjaById: (ninjaId: string) => boolean;
     setProfile: (patch: { avatar?: string; color?: string; titleId?: string | null }) => void;
     finishMiniGame: (
       gameId: MiniGameId,
@@ -113,6 +166,8 @@ export interface UseGameProgress {
   lastPull: GachaResult | null;
   /** Dernière invocation multiple, pour la bannière de résultats. */
   lastMultiPull: GachaMultiResult | null;
+  /** Dernière évolution ou éveil, pour le bandeau animé. */
+  lastEvolution: EvolutionEvent | null;
   /** Gain hors-ligne appliqué au montage, pour le bandeau d'accueil. */
   idleReport: { exp: number; ryo: number; hours: number } | null;
 }
@@ -121,6 +176,7 @@ export function useGameProgress(): UseGameProgress {
   const [save, setSave] = useState<FullSave>(() => load());
   const [lastPull, setLastPull] = useState<GachaResult | null>(null);
   const [lastMultiPull, setLastMultiPull] = useState<GachaMultiResult | null>(null);
+  const [lastEvolution, setLastEvolution] = useState<EvolutionEvent | null>(null);
   const [idleReport, setIdleReport] = useState<UseGameProgress["idleReport"]>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -134,13 +190,34 @@ export function useGameProgress(): UseGameProgress {
       expPerHour: baseIdleRates(current.player).expPerHour * effects.idleExpMultiplier * vipIdleMultiplier(current.vip),
       ryoPerHour: baseIdleRates(current.player).ryoPerHour * effects.idleRyoMultiplier * vipIdleMultiplier(current.vip),
     };
-    const gains = computeIdleGains(current.player, rates, now);
+    const gains = computeIdleGains(current.player, rates, now, eventFor(now).bonuses);
     if (gains.exp > 0 || gains.ryo > 0) {
       const withExp = gainExp({ ...current.player, lastSeenAt: now }, gains.exp).state;
       const withRyo = addRyo(withExp, gains.ryo);
       // Compteur de quête « exp cumulée ».
       const { quests } = recordQuestEvent(current.quests, "exp_cumule", gains.exp);
-      const next = { ...current, player: { ...withRyo }, quests };
+      const dailies = rollDailies(current.dailies, quests.counters, now);
+      const achievements = evaluateAchievements(
+        {
+          player: withRyo,
+          counters: quests.counters,
+          missionsCleared: current.missions.cleared.length,
+          miniGames: current.miniGames,
+          guild: current.guild,
+          vipActive: isVipActive(current.vip),
+        },
+        current.achievements
+      );
+      const next = {
+        ...current,
+        player: { ...withRyo },
+        quests,
+        dailies,
+        achievements,
+        guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
+        guildBoss: rollGuildBoss(current.guildBoss, now),
+        streak: rollStreak(current.streak, now),
+      };
       setSave(next);
       persist(next);
       setIdleReport({
@@ -149,7 +226,25 @@ export function useGameProgress(): UseGameProgress {
         hours: Math.floor(gains.creditedMs / 3_600_000),
       });
     } else {
-      setSave({ ...current, player: { ...current.player, lastSeenAt: now } });
+      setSave({
+        ...current,
+        player: { ...current.player, lastSeenAt: now },
+        dailies: rollDailies(current.dailies, current.quests.counters, now),
+        achievements: evaluateAchievements(
+          {
+            player: current.player,
+            counters: current.quests.counters,
+            missionsCleared: current.missions.cleared.length,
+            miniGames: current.miniGames,
+            guild: current.guild,
+            vipActive: isVipActive(current.vip),
+          },
+          current.achievements
+        ),
+        guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
+        guildBoss: rollGuildBoss(current.guildBoss, now),
+        streak: rollStreak(current.streak, now),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -163,11 +258,32 @@ export function useGameProgress(): UseGameProgress {
           expPerHour: baseIdleRates(s.player).expPerHour * effects.idleExpMultiplier * vipIdleMultiplier(s.vip),
           ryoPerHour: baseIdleRates(s.player).ryoPerHour * effects.idleRyoMultiplier * vipIdleMultiplier(s.vip),
         };
-        const gains = computeIdleGains(s.player, rates);
+        const gains = computeIdleGains(s.player, rates, Date.now(), eventFor().bonuses);
         const leveled = gainExp(s.player, gains.exp).state;
         const player = addRyo({ ...leveled, lastSeenAt: Date.now() }, gains.ryo);
         const { quests } = recordQuestEvent(s.quests, "exp_cumule", gains.exp);
-        return { ...s, player, quests };
+        const dailies = rollDailies(s.dailies, quests.counters);
+        const achievements = evaluateAchievements(
+          {
+            player,
+            counters: quests.counters,
+            missionsCleared: s.missions.cleared.length,
+            miniGames: s.miniGames,
+            guild: s.guild,
+            vipActive: isVipActive(s.vip),
+          },
+          s.achievements
+        );
+        return {
+          ...s,
+          player,
+          quests,
+          dailies,
+          achievements,
+          guildQuest: rollGuildQuest(s.guildQuest, s.guild),
+          guildBoss: rollGuildBoss(s.guildBoss),
+          streak: rollStreak(s.streak),
+        };
       });
     }, TICK_INTERVAL_MS);
     return () => clearInterval(id);
@@ -201,7 +317,7 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaResult | null = null;
         setSave((s) => {
           try {
-            const g = pullGacha(s.player);
+            const g = pullGacha(s.player, Math.random, false, eventSsrBonus(eventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", 1);
             return { ...s, player: g.state, quests };
@@ -216,7 +332,37 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaMultiResult | null = null;
         setSave((s) => {
           try {
-            const g = pullMultiGacha(s.player);
+            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, false, eventSsrBonus(eventFor()));
+            result = g;
+            const { quests } = recordQuestEvent(s.quests, "invocations", GACHA.MULTI_PULL_SIZE);
+            return { ...s, player: g.state, quests };
+          } catch {
+            return s;
+          }
+        });
+        if (result) setLastMultiPull(result);
+        return result;
+      },
+      pullBanner: () => {
+        let result: GachaResult | null = null;
+        setSave((s) => {
+          try {
+            const g = pullGacha(s.player, Math.random, true, eventSsrBonus(eventFor()));
+            result = g;
+            const { quests } = recordQuestEvent(s.quests, "invocations", 1);
+            return { ...s, player: g.state, quests };
+          } catch {
+            return s;
+          }
+        });
+        if (result) setLastPull(result);
+        return result;
+      },
+      pullMultiBanner: () => {
+        let result: GachaMultiResult | null = null;
+        setSave((s) => {
+          try {
+            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, true, eventSsrBonus(eventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", GACHA.MULTI_PULL_SIZE);
             return { ...s, player: g.state, quests };
@@ -245,7 +391,8 @@ export function useGameProgress(): UseGameProgress {
             const reward = claimQuest(quest, s.quests, effects.questRewardMultiplier);
             const { state: player } = gainExp(s.player, reward.exp);
             const withRyo = addRyo(player, reward.ryo);
-            let next = { ...s, player: withRyo, quests: reward.quests };
+            const withFragments = addFragments(withRyo, reward.fragments);
+            let next = { ...s, player: withFragments, quests: reward.quests };
             if (reward.itemId) {
               next = {
                 ...next,
@@ -264,6 +411,151 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return claimed;
+      },
+      claimDailyById: (questId) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const dailies = rollDailies(s.dailies, s.quests.counters, now);
+            const quest = dailyQuestsFor(now).find((q) => q.id === questId);
+            if (!quest) return s;
+            const nextDailies = claimDaily(quest, dailies, s.quests.counters, now);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const withRyo = addRyo(leveled, quest.rewards.ryo);
+            const player = addFragments(withRyo, quest.rewards.fragments);
+            rewards = quest.rewards;
+            return { ...s, player, dailies: nextDailies };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimAchievementById: (id) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const a = ACHIEVEMENTS.find((x) => x.id === id);
+            if (!a) return s;
+            const achievements = claimAchievement(s.achievements, id);
+            const { state: leveled } = gainExp(s.player, a.rewards.exp);
+            const withRyo = addRyo(leveled, a.rewards.ryo);
+            const player = addFragments(withRyo, a.rewards.fragments);
+            rewards = a.rewards;
+            return { ...s, player, achievements };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimCodexById: (id) => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const m = CODEX_MILESTONES.find((x) => x.id === id);
+            if (!m) return s;
+            const ctx: CodexContext = {
+              ownedIds: s.player.ninjas,
+              grades: Object.fromEntries(s.player.ninjas.map((n) => [n, gradeOf(s.player, n)])),
+            };
+            const codex = claimCodex(s.codex, ctx, id);
+            const { state: leveled } = gainExp(s.player, m.rewards.exp);
+            const withRyo = addRyo(leveled, m.rewards.ryo);
+            const player = addFragments(withRyo, m.rewards.fragments);
+            rewards = m.rewards;
+            return { ...s, player, codex };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimGuildQuest: () => {
+        let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const gq = rollGuildQuest(s.guildQuest, s.guild, now);
+            const quest = guildQuestFor(now);
+            const guildQuest = claimGuildQuest(quest, gq, s.guild, now);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const withRyo = addRyo(leveled, quest.rewards.ryo);
+            const player = addFragments(withRyo, quest.rewards.fragments);
+            const guild = s.guild ? addContribution(s.guild, quest.rewards.contribution) : s.guild;
+            rewards = quest.rewards;
+            return { ...s, player, guild, guildQuest };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimGuildBoss: () => {
+        let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const boss = rollGuildBoss(s.guildBoss, now);
+            const def = guildBossFor(now);
+            const guildBoss = claimGuildBoss(boss, s.guild, now);
+            const { state: leveled } = gainExp(s.player, def.rewards.exp);
+            const withRyo = addRyo(leveled, def.rewards.ryo);
+            const player = addFragments(withRyo, def.rewards.fragments);
+            const guild = s.guild ? addContribution(s.guild, def.rewards.contribution) : s.guild;
+            rewards = def.rewards;
+            return { ...s, player, guild, guildBoss };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      unlockTalent: (ninjaId, talentId) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const player = unlockTalentState(s.player, ninjaId, talentId);
+            ok = true;
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
+      },
+      trainTeam: (sessions) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const player = trainTeamNinjas(s.player, sessions);
+            ok = true;
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
+      },
+      claimStreak: () => {
+        let reward: StreakReward | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const streak = rollStreak(s.streak, now);
+            if (!canClaimStreak(streak, now)) return s;
+            const next = claimStreak(streak, now);
+            const r = streakRewardFor(streak.count);
+            const { state: leveled } = gainExp(s.player, r.exp);
+            const player = addFragments(addRyo(leveled, r.ryo), r.fragments);
+            reward = r;
+            return { ...s, player, streak: next };
+          } catch {
+            return s;
+          }
+        });
+        return reward;
       },
       recordVictory: () =>
         setSave((s) => {
@@ -333,6 +625,32 @@ export function useGameProgress(): UseGameProgress {
         });
         return ok;
       },
+      dismantleEquipment: (itemId) => {
+        let gained: number | null = null;
+        setSave((s) => {
+          try {
+            const r = dismantleItem(s.player, s.equipment, itemId);
+            gained = r.gained;
+            return { ...s, player: r.player, equipment: r.equipment };
+          } catch {
+            return s;
+          }
+        });
+        return gained;
+      },
+      enhanceEquipment: (itemId) => {
+        let ok = false;
+        setSave((s) => {
+          try {
+            const r = enhanceItem(s.player, s.equipment, itemId);
+            ok = true;
+            return { ...s, player: r.player, equipment: r.equipment };
+          } catch {
+            return s;
+          }
+        });
+        return ok;
+      },
       equipEquipment: (itemId) =>
         setSave((s) => {
           try {
@@ -346,17 +664,44 @@ export function useGameProgress(): UseGameProgress {
       setTeamOrder: (ids) =>
         setSave((s) => ({ ...s, player: setTeamState(s.player, ids) })),
       evolveNinjaById: (ninjaId) => {
-        let ok = false;
+        let event: EvolutionEvent | null = null;
         setSave((s) => {
           try {
             const player = evolveNinjaState(s.player, ninjaId);
-            ok = true;
+            event = {
+              ninjaId,
+              kind: "evolution",
+              grade: gradeOf(player, ninjaId),
+              awakenings: awakeningsOf(player, ninjaId),
+              affinityGained: AFFINITY_PER_EVOLUTION,
+            };
             return { ...s, player };
           } catch {
             return s;
           }
         });
-        return ok;
+        if (event) setLastEvolution(event);
+        return event !== null;
+      },
+      awakenNinjaById: (ninjaId) => {
+        let event: EvolutionEvent | null = null;
+        setSave((s) => {
+          try {
+            const player = awakenNinjaState(s.player, ninjaId);
+            event = {
+              ninjaId,
+              kind: "eveil",
+              grade: gradeOf(player, ninjaId),
+              awakenings: awakeningsOf(player, ninjaId),
+              affinityGained: AFFINITY_PER_EVOLUTION,
+            };
+            return { ...s, player };
+          } catch {
+            return s;
+          }
+        });
+        if (event) setLastEvolution(event);
+        return event !== null;
       },
       setProfile: (patch) =>
         setSave((s) => {
@@ -411,11 +756,14 @@ export function useGameProgress(): UseGameProgress {
         setSave((s) => {
           try {
             const mission = findMission(missionId);
-            const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier);
+            const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, eventFor().bonuses);
             rewards = r;
             const { state: player } = gainExp(s.player, r.exp);
             const withRyo = addRyo(player, r.ryo);
-            const withFragments = addFragments(withRyo, r.fragments);
+            const withFragments = addFragments(
+              withRyo,
+              Math.floor(r.fragments * effects.missionFragmentsMultiplier)
+            );
             const { quests } = recordQuestEvent(s.quests, "victoires", 1);
             const guild: GuildMembership | null = s.guild
               ? addContribution(s.guild, CONTRIBUTION_PER_QUEST)
@@ -429,11 +777,22 @@ export function useGameProgress(): UseGameProgress {
                   AFFINITY_PER_MISSION * (r.firstClear ? 2 : 1)
                 )
               : withFragments;
+            // Exp des ninjas du groupe actif (doublée à la première victoire).
+            let withNinjaExp = player;
+            const ninjaGain = NINJA_EXP_PER_MISSION * (r.firstClear ? 2 : 1);
+            for (const id of withNinjaExp.team) {
+              withNinjaExp = gainNinjaExp(withNinjaExp, id, ninjaGain).state;
+            }
+            // Boss de guilde : chaque victoire de membre inflige des dégâts.
+            const guildBoss = s.guild
+              ? damageGuildBoss(s.guildBoss, bossDamagePerVictory(withNinjaExp))
+              : s.guildBoss;
             return {
               ...s,
-              player,
+              player: withNinjaExp,
               quests,
               guild,
+              guildBoss,
               missions: {
                 cleared: r.firstClear
                   ? [...new Set([...s.missions.cleared, missionId])]
@@ -466,9 +825,16 @@ export function useGameProgress(): UseGameProgress {
         let ok = false;
         setSave((s) => {
           try {
-            s.guild = joinGuild(SAMPLE_GUILDS, guildId, s.player.pseudo);
+            const membership = joinGuild(SAMPLE_GUILDS, guildId, s.player.pseudo);
             ok = true;
-            return { ...s, guild: s.guild };
+            return {
+              ...s,
+              guild: membership,
+              guildQuest: {
+                ...rollGuildQuest(s.guildQuest, membership, Date.now()),
+                baseContribution: membership.contribution,
+              },
+            };
           } catch {
             return s;
           }
@@ -485,7 +851,7 @@ export function useGameProgress(): UseGameProgress {
     [effects.questRewardMultiplier]
   );
 
-  return { save, effects, actions, lastPull, lastMultiPull, idleReport };
+  return { save, effects, actions, lastPull, lastMultiPull, lastEvolution, idleReport };
 }
 
 export type { PlayerState, QuestProgressState };

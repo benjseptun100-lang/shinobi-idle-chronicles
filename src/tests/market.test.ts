@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultState } from "../lib/game.ts";
-import { EQUIPMENT } from "../lib/rpg.ts";
+import { EQUIPMENT, MAX_ITEM_LEVEL, computeStats, setProgress } from "../lib/rpg.ts";
 import {
   buyItem,
+  enhanceCost,
+  enhanceItem,
   equipItem,
   sellItem,
   sellPrice,
@@ -20,6 +22,7 @@ import {
 const EMPTY: OwnedEquipment = {
   owned: [],
   equipped: { arme: null, artefact: null, tenue: null, talisman: null },
+  levels: {},
 };
 
 describe("échoppe", () => {
@@ -74,6 +77,36 @@ describe("échoppe", () => {
     expect(unequipped.equipped.arme).toBeNull();
     expect(equipItem(unequipped, "kunai").equipped.arme).toBe("kunai");
     expect(() => equipItem(unequipped, "katana-brume")).toThrow();
+  });
+});
+
+describe("amélioration et ensembles d'équipement", () => {
+  it("améliore un article possédé contre des ryō, avec plafond", () => {
+    const rich = { ...createDefaultState(0), ryo: 1_000_000 };
+    const { player, equipment } = buyItem(rich, EMPTY, "katana-brume");
+    expect(equipment.levels["katana-brume"]).toBe(0);
+    const cost = enhanceCost(0, "rare");
+    const e1 = enhanceItem(player, equipment, "katana-brume");
+    expect(e1.equipment.levels["katana-brume"]).toBe(1);
+    expect(e1.player.ryo).toBe(player.ryo - cost);
+    expect(enhanceCost(1, "rare")).toBeGreaterThan(cost);
+    expect(() => enhanceItem(player, EMPTY, "katana-brume")).toThrow();
+    const maxed: OwnedEquipment = { ...e1.equipment, levels: { "katana-brume": MAX_ITEM_LEVEL } };
+    expect(() => enhanceItem(rich, maxed, "katana-brume")).toThrow();
+  });
+
+  it("applique le niveau de l'article et active le bonus de set dans computeStats", () => {
+    const state = { ...createDefaultState(0), ninjas: ["kaen"], team: ["kaen"] };
+    const one = { arme: "katana-brume" as string | null, artefact: null, tenue: null, talisman: null };
+    expect(computeStats(state, one, { "katana-brume": MAX_ITEM_LEVEL }).force).toBeGreaterThan(
+      computeStats(state, one, {}).force
+    );
+    const two = { ...one, artefact: "foulard-givre" as string | null };
+    const sp = setProgress(two);
+    expect(sp).toHaveLength(1);
+    expect(sp[0].setId).toBe("givre");
+    expect(sp[0].active).toBe(true);
+    expect(setProgress(one)[0].active).toBe(false);
   });
 });
 

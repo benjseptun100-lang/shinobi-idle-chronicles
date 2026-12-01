@@ -8,6 +8,7 @@ import {
   computeIdleGains,
   createDefaultState,
   expForLevel,
+  featuredSSR,
   findNinja,
   gainExp,
   migrateState,
@@ -96,6 +97,44 @@ describe("invocations (gacha)", () => {
       expect(result.state.team).toContain(result.outcome.ninja.id);
       expect(result.outcome.isNew).toBe(true);
     }
+  });
+});
+
+describe("bannière à taux up", () => {
+  it("fait tourner la vedette SSR chaque semaine", () => {
+    const week = 7 * 24 * 3_600_000;
+    expect(featuredSSR(0).rarity).toBe("SSR");
+    expect(featuredSSR(0).id).toBe(featuredSSR(0).id);
+    expect(featuredSSR(week).id).not.toBe(featuredSSR(0).id);
+  });
+
+  it("garantit la vedette à la pitié en mode bannière", () => {
+    const feat = featuredSSR();
+    const s = { ...createDefaultState(0), ryo: 1_000_000, pity: GACHA.PITY_LIMIT - 1 };
+    const r = pullGacha(s, () => 0.999, true);
+    expect(r.outcome.kind).toBe("ninja");
+    if (r.outcome.kind === "ninja") {
+      expect(r.outcome.ninja.rarity).toBe("SSR");
+      expect(r.outcome.ninja.id).toBe(feat.id);
+    }
+    expect(r.state.pity).toBe(0);
+  });
+
+  it("convertit un doublon en fragments d'invocation", () => {
+    const feat = featuredSSR();
+    const owned = {
+      ...createDefaultState(0),
+      ryo: 1_000_000,
+      ninjas: [feat.id],
+      team: [feat.id],
+    };
+    const r = pullGacha(owned, () => 0.01, true);
+    if (r.outcome.kind === "ninja") {
+      expect(r.outcome.isNew).toBe(false);
+      expect(r.outcome.ninja.id).toBe(feat.id);
+    }
+    expect(r.state.fragments).toBe(GACHA.DUPLICATE_FRAGMENTS.SSR);
+    expect(r.state.ninjas).toHaveLength(1);
   });
 });
 

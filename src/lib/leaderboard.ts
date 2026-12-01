@@ -7,7 +7,12 @@
  */
 
 import { findNinja, type PlayerState } from "./game.ts";
-import { effectiveNinja } from "./ninja-progression.ts";
+import {
+  awakeningsOf,
+  effectiveNinja,
+  ninjaLevelOf,
+  talentBonusOf,
+} from "./ninja-progression.ts";
 
 // ---------------------------------------------------------------------------
 // Score de puissance
@@ -42,7 +47,10 @@ export function computePowerScore(
     const eff = effectiveNinja(
       n,
       player.ninjaGrades[id] ?? 1,
-      player.ninjaAffinity[id] ?? 0
+      player.ninjaAffinity[id] ?? 0,
+      awakeningsOf(player, id),
+      ninjaLevelOf(player, id),
+      talentBonusOf(player, id)
     );
     collectionScore += Math.floor((eff.atk * 3 + eff.hp) / 10);
   }

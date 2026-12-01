@@ -6,6 +6,8 @@
  * hors-ligne est déterministe et testable (injectez `rng` pour les tirages).
  */
 
+import type { EventBonuses } from "./events.ts";
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -48,6 +50,14 @@ export interface PlayerState {
   ninjaGrades: Record<string, number>;
   /** Points d'affinité cumulés par ninja possédé. */
   ninjaAffinity: Record<string, number>;
+  /** Rang d'éveil (0 à 3) par ninja possédé, au-delà du grade 5. */
+  ninjaAwakenings: Record<string, number>;
+  /** Niveau (1 à 30) par ninja possédé, nourri par les missions. */
+  ninjaLevels: Record<string, number>;
+  /** Exp cumulée par ninja possédé. */
+  ninjaExp: Record<string, number>;
+  /** Talents débloqués (ids) par ninja possédé. */
+  ninjaTalents: Record<string, string[]>;
   /** Horodatage du dernier gain hors-ligne enregistré (ms epoch). */
   lastSeenAt: number;
 }
@@ -66,6 +76,8 @@ export function expForLevel(level: number): number {
 export const GACHA = {
   /** Probabilité d'un ninja SSR sur une invocation. */
   SSR_RATE: 0.03,
+  /** Probabilité d'un ninja SSR sur la bannière à taux up. */
+  BANNER_SSR_RATE: 0.06,
   /** Probabilité d'un ninja SR sur une invocation (sinon fragments). */
   SR_RATE: 0.27,
   /** Coût d'une invocation en ryō. */
@@ -76,6 +88,8 @@ export const GACHA = {
   FRAGMENTS_PER_PULL: 100,
   /** Fragments obtenus par invocation sans ninja. */
   FRAGMENTS_PER_MISS: 10,
+  /** Fragments offerts quand l'invocation tombe sur un ninja déjà possédé. */
+  DUPLICATE_FRAGMENTS: { SSR: 50, SR: 25 },
   /** Taille de l'invocation multiple. */
   MULTI_PULL_SIZE: 10,
   /** Remise appliquée à l'invocation multiple (0,9 = -10 %). */
@@ -301,6 +315,10 @@ export function createDefaultState(now = Date.now()): PlayerState {
     team: [],
     ninjaGrades: {},
     ninjaAffinity: {},
+    ninjaAwakenings: {},
+    ninjaLevels: {},
+    ninjaExp: {},
+    ninjaTalents: {},
     lastSeenAt: now,
   };
 }
@@ -348,6 +366,37 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     ninjaAffinity[id] =
       typeof a === "number" && Number.isFinite(a) ? Math.max(0, Math.floor(a)) : 0;
   }
+  // Éveils : uniquement les ninjas possédés, rangs bornés 0..3.
+  const rawAwakenings = (r.ninjaAwakenings ?? {}) as Record<string, unknown>;
+  const ninjaAwakenings: Record<string, number> = {};
+  for (const id of ninjas) {
+    const a = rawAwakenings[id];
+    ninjaAwakenings[id] =
+      typeof a === "number" && Number.isFinite(a)
+        ? Math.max(0, Math.min(3, Math.floor(a)))
+        : 0;
+  }
+  // Niveaux et exp des ninjas : uniquement les ninjas possédés, niveau 1..30.
+  const rawLevels = (r.ninjaLevels ?? {}) as Record<string, unknown>;
+  const ninjaLevels: Record<string, number> = {};
+  const rawNinjaExp = (r.ninjaExp ?? {}) as Record<string, unknown>;
+  const ninjaExp: Record<string, number> = {};
+  const rawTalents = (r.ninjaTalents ?? {}) as Record<string, unknown>;
+  const ninjaTalents: Record<string, string[]> = {};
+  for (const id of ninjas) {
+    const lv = rawLevels[id];
+    ninjaLevels[id] =
+      typeof lv === "number" && Number.isFinite(lv)
+        ? Math.max(1, Math.min(30, Math.floor(lv)))
+        : 1;
+    const e = rawNinjaExp[id];
+    ninjaExp[id] =
+      typeof e === "number" && Number.isFinite(e) ? Math.max(0, Math.floor(e)) : 0;
+    const t = rawTalents[id];
+    ninjaTalents[id] = Array.isArray(t)
+      ? t.filter((x): x is string => typeof x === "string")
+      : [];
+  }
 
   return {
     version: SAVE_VERSION,
@@ -362,6 +411,10 @@ export function migrateState(raw: unknown, now = Date.now()): PlayerState {
     team: [...new Set(team)].filter((id) => ninjas.includes(id)).slice(0, 3),
     ninjaGrades,
     ninjaAffinity,
+    ninjaAwakenings,
+    ninjaLevels,
+    ninjaExp,
+    ninjaTalents,
     lastSeenAt: num(r.lastSeenAt, now),
   };
 }
@@ -406,13 +459,37 @@ export interface GachaResult {
   outcome: PullOutcome;
 }
 
+/** Ninja SSR mis en avant par la bannière : rotation hebdomadaire déterministe. */
+export function featuredSSR(now = Date.now()): Ninja {
+  const pool = NINJAS.filter((n) => n.rarity === "SSR");
+  const week = Math.floor(now / (7 * 24 * 3_600_000));
+  return pool[Math.abs(week) % pool.length];
+}
+
+/**
+ * Finalise un tirage gagnant : ajoute le ninja (ou convertit le doublon
+ * en fragments d'invocation via `GACHA.DUPLICATE_FRAGMENTS`).
+ */
+function finalizePull(s: PlayerState, ninja: Ninja, wasOwned: boolean): GachaResult {
+  let next = addPulledNinja(s, ninja);
+  if (wasOwned) {
+    const dup = GACHA.DUPLICATE_FRAGMENTS[ninja.rarity as "SSR" | "SR"] ?? 0;
+    if (dup > 0) next = addFragments(next, dup);
+  }
+  return { state: next, outcome: { kind: "ninja", ninja, isNew: !wasOwned } };
+}
+
 /**
  * Effectue une invocation. Déterministe si `rng` est fourni.
  * Garantit un SSR au bout de `GACHA.PITY_LIMIT` tirages sans SSR.
+ * En mode bannière (`banner = true`) : taux de SSR doublé et la pitié
+ * garantit le SSR en vedette de la semaine (`featuredSSR`).
  */
 export function pullGacha(
   state: PlayerState,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  banner = false,
+  ssrBonus = 0
 ): GachaResult {
   if (state.ryo < GACHA.COST) {
     throw new Error("Ryō insuffisant pour une invocation.");
@@ -421,19 +498,27 @@ export function pullGacha(
   let s = addRyo(state, -GACHA.COST);
   const roll = rng();
   const forcedSsr = s.pity + 1 >= GACHA.PITY_LIMIT;
+  const ssrRate = Math.min(0.9, (banner ? GACHA.BANNER_SSR_RATE : GACHA.SSR_RATE) + ssrBonus);
 
-  if (forcedSsr || roll < GACHA.SSR_RATE) {
+  if (forcedSsr || roll < ssrRate) {
     const pool = NINJAS.filter((n) => n.rarity === "SSR");
-    const ninja = pool[Math.floor(rng() * pool.length)];
+    let ninja: Ninja;
+    if (banner) {
+      // Bannière : pitié = SSR en vedette ; sinon 50 % de chances de l'obtenir.
+      ninja =
+        forcedSsr || rng() < 0.5 ? featuredSSR() : pool[Math.floor(rng() * pool.length)];
+    } else {
+      ninja = pool[Math.floor(rng() * pool.length)];
+    }
     s = { ...s, pity: 0 };
-    return { state: addPulledNinja(s, ninja), outcome: { kind: "ninja", ninja, isNew: !state.ninjas.includes(ninja.id) } };
+    return finalizePull(s, ninja, state.ninjas.includes(ninja.id));
   }
 
-  if (roll < GACHA.SSR_RATE + GACHA.SR_RATE) {
+  if (roll < ssrRate + GACHA.SR_RATE) {
     const pool = NINJAS.filter((n) => n.rarity === "SR");
     const ninja = pool[Math.floor(rng() * pool.length)];
     s = { ...s, pity: s.pity + 1 };
-    return { state: addPulledNinja(s, ninja), outcome: { kind: "ninja", ninja, isNew: !state.ninjas.includes(ninja.id) } };
+    return finalizePull(s, ninja, state.ninjas.includes(ninja.id));
   }
 
   // Échec : fragments, avec consolation d'un SR garanti à 100 fragments.
@@ -443,7 +528,7 @@ export function pullGacha(
     const pool = NINJAS.filter((n) => n.rarity === "SR");
     const ninja = pool[Math.floor(rng() * pool.length)];
     s = { ...s, pity: s.pity + 1, fragments };
-    return { state: addPulledNinja(s, ninja), outcome: { kind: "ninja", ninja, isNew: !state.ninjas.includes(ninja.id) } };
+    return finalizePull(s, ninja, state.ninjas.includes(ninja.id));
   }
 
   s = { ...s, pity: s.pity + 1, fragments };
@@ -456,14 +541,34 @@ function addPulledNinja(state: PlayerState, ninja: Ninja): PlayerState {
   // Les nouveaux ninjas rejoignent l'équipe si elle n'est pas pleine.
   const team =
     isNew && state.team.length < 3 ? [...state.team, ninja.id] : state.team;
-  // Un nouveau ninja démarre au grade 1 avec zéro point d'affinité.
+  // Un nouveau ninja démarre au grade 1, éveil 0, niveau 1, zéro exp/affinité.
   const ninjaGrades = isNew
     ? { ...state.ninjaGrades, [ninja.id]: 1 }
     : state.ninjaGrades;
   const ninjaAffinity = isNew
     ? { ...state.ninjaAffinity, [ninja.id]: 0 }
     : state.ninjaAffinity;
-  return { ...state, ninjas, team, ninjaGrades, ninjaAffinity };
+  const ninjaAwakenings = isNew
+    ? { ...state.ninjaAwakenings, [ninja.id]: 0 }
+    : state.ninjaAwakenings;
+  const ninjaLevels = isNew
+    ? { ...state.ninjaLevels, [ninja.id]: 1 }
+    : state.ninjaLevels;
+  const ninjaExp = isNew ? { ...state.ninjaExp, [ninja.id]: 0 } : state.ninjaExp;
+  const ninjaTalents = isNew
+    ? { ...state.ninjaTalents, [ninja.id]: [] }
+    : state.ninjaTalents;
+  return {
+    ...state,
+    ninjas,
+    team,
+    ninjaGrades,
+    ninjaAffinity,
+    ninjaAwakenings,
+    ninjaLevels,
+    ninjaExp,
+    ninjaTalents,
+  };
 }
 
 /**
@@ -490,7 +595,9 @@ export interface GachaMultiResult {
 export function pullMultiGacha(
   state: PlayerState,
   size: number = GACHA.MULTI_PULL_SIZE,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  banner = false,
+  ssrBonus = 0
 ): GachaMultiResult {
   if (state.ryo < multiPullCost(size)) {
     throw new Error("Ryō insuffisants pour une invocation multiple.");
@@ -500,15 +607,16 @@ export function pullMultiGacha(
   for (let i = 0; i < size; i++) {
     // Le coût global est déjà payé : on neutralise le débit de `pullGacha`
     // en créditant temporairement un tirage, le solde réel est préservé.
-    const r = pullGacha({ ...s, ryo: s.ryo + GACHA.COST }, rng);
+    const r = pullGacha({ ...s, ryo: s.ryo + GACHA.COST }, rng, banner, ssrBonus);
     s = r.state;
     outcomes.push(r.outcome);
   }
   if (!outcomes.some((o) => o.kind === "ninja")) {
     const pool = NINJAS.filter((n) => n.rarity === "SR");
     const ninja = pool[Math.floor(rng() * pool.length)];
-    outcomes.push({ kind: "ninja", ninja, isNew: !s.ninjas.includes(ninja.id) });
-    s = addPulledNinja(s, ninja);
+    const r = finalizePull(s, ninja, s.ninjas.includes(ninja.id));
+    s = r.state;
+    outcomes.push(r.outcome);
   }
   return { state: s, outcomes };
 }
@@ -584,14 +692,15 @@ export interface IdleGains {
 export function computeIdleGains(
   state: PlayerState,
   rates: IdleRates,
-  now = Date.now()
+  now = Date.now(),
+  bonus: EventBonuses = {}
 ): IdleGains {
   const elapsed = Math.max(0, now - state.lastSeenAt);
   const cappedMs = Math.min(elapsed, IDLE.MAX_HOURS * 3_600_000);
   const hours = cappedMs / 3_600_000;
   return {
-    exp: Math.floor(rates.expPerHour * hours),
-    ryo: Math.floor(rates.ryoPerHour * hours),
+    exp: Math.floor(rates.expPerHour * hours * (1 + (bonus.expPct ?? 0) / 100)),
+    ryo: Math.floor(rates.ryoPerHour * hours * (1 + (bonus.ryoPct ?? 0) / 100)),
     creditedMs: cappedMs,
   };
 }

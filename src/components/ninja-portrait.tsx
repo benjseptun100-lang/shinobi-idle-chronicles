@@ -1,10 +1,11 @@
 /**
- * Portrait SVG de ninja : illustration vectorielle par élément, cadrée
- * dans un conteneur à ratio fixe (aucune déformation grâce à
- * `preserveAspectRatio="xMidYMid slice"`), anneau de rareté.
+ * Portrait de ninja : illustration générée quand elle existe
+ * (`public/art/ninja-<id>.webp`), sinon portrait SVG vectoriel par élément.
+ * Cadrage à ratio fixe, anneau de rareté.
  */
 
 import type { Ninja } from "../lib/game.ts";
+import { ART } from "../assets/art.ts";
 
 const ELEMENT_STYLE: Record<
   string,
@@ -36,6 +37,7 @@ export default function NinjaPortrait({
 }) {
   const style = ELEMENT_STYLE[ninja.element] ?? ELEMENT_STYLE.vent;
   const gid = `grad-${ninja.id}`;
+  const generated = ART.ninjas[ninja.id];
   return (
     <div
       className={
@@ -44,6 +46,9 @@ export default function NinjaPortrait({
       style={{ boxShadow: `0 0 14px ${style.accent}33` }}
       aria-hidden="true"
     >
+      {generated ? (
+        <img src={generated} alt="" className="h-full w-full object-cover" />
+      ) : (
       <svg
         viewBox="0 0 100 120"
         preserveAspectRatio="xMidYMid slice"
@@ -104,6 +109,7 @@ export default function NinjaPortrait({
           {style.kanji}
         </text>
       </svg>
+      )}
     </div>
   );
 }

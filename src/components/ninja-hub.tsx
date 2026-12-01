@@ -8,6 +8,7 @@ import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import {
   GACHA,
   NINJAS,
+  featuredSSR,
   findNinja,
   multiPullCost,
   type Ninja,
@@ -18,20 +19,48 @@ import { isVipActive } from "../lib/payments.ts";
 import MiniGames from "./mini-games.tsx";
 import NinjaPortrait from "./ninja-portrait.tsx";
 import {
+  MAX_AWAKENINGS,
+  MAX_NINJA_LEVEL,
   affinityRankFor,
+  awakeningCost,
+  awakeningsOf,
+  canAwaken,
   canEvolve,
   effectiveNinja,
   evolutionCost,
+  expForNinjaLevel,
   gradeOf,
+  TALENTS,
+  TRAINING_NINJA_EXP_PER_SESSION,
+  dojoTrainingCost,
   nextAffinityRank,
+  ninjaExpOf,
+  ninjaLevelOf,
+  talentBonusOf,
+  talentsOf,
+  statBreakdown,
   teamSynergy,
+  type EvolutionEvent,
 } from "../lib/ninja-progression.ts";
+import {
+  bossDamagePerVictory,
+  guildBossFor,
+  rollGuildBoss,
+} from "../lib/guild-boss.ts";
 import {
   guildBonus,
   guildTotalContribution,
   leaderboard,
   SAMPLE_GUILDS,
+  type GuildMembership,
 } from "../lib/guilds.ts";
+import { ACHIEVEMENTS } from "../lib/achievements.ts";
+import { CODEX_MILESTONES, codexStatus, type CodexContext } from "../lib/codex.ts";
+import {
+  guildQuestFor,
+  guildQuestProgress,
+  rollGuildQuest,
+} from "../lib/guild-quest.ts";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
@@ -97,6 +126,17 @@ function TeamSection({
                       <span className="text-amber-300">
                         {STARS.slice(0, gradeOf(save.player, n.id)).join("")}
                       </span>
+                      {awakeningsOf(save.player, n.id) > 0 && (
+                        <span
+                          className="ml-1 text-fuchsia-300"
+                          title={`Éveil ${awakeningsOf(save.player, n.id)}/${MAX_AWAKENINGS}`}
+                        >
+                          {"◆".repeat(awakeningsOf(save.player, n.id))}
+                        </span>
+                      )}
+                      <span className="ml-1 text-[10px] font-semibold text-sky-300">
+                        Nv {ninjaLevelOf(save.player, n.id)}
+                      </span>
                     </p>
                     {slot !== 0 && (
                       <button
@@ -119,17 +159,40 @@ function TeamSection({
           );
         })}
       </div>
+      {team.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {[1, 5].map((n) => (
+            <button
+              key={n}
+              onClick={() => {
+                if (!actions.trainTeam(n)) {
+                  window.alert(
+                    `Entraînement impossible : ${formatNumber(dojoTrainingCost(n))} ryō requis.`
+                  );
+                }
+              }}
+              className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-500 transition-colors"
+              title="Exp de ninja offerte à chaque membre du groupe"
+            >
+              🏋️ S'entraîner ×{n} ({formatNumber(dojoTrainingCost(n))} ryō · +{n * TRAINING_NINJA_EXP_PER_SESSION} exp/ninja)
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 export default function NinjaHub({ game }: { game: UseGameProgress }) {
-  const { save, actions, lastPull, lastMultiPull } = game;
+  const { save, actions, lastPull, lastMultiPull, lastEvolution } = game;
   const [pseudoDraft, setPseudoDraft] = useState(save.player.pseudo);
+  const [expandedTalents, setExpandedTalents] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const avatar = save.profile.avatar;
   const vip = isVipActive(save.vip);
   const title = save.profile.titleId ? findTitle(save.profile.titleId) : null;
   const synergy = teamSynergy(save.player.team, NINJAS);
+  const featured = featuredSSR();
 
   return (
     <div className="space-y-4">
@@ -190,6 +253,13 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
 
       <TeamSection game={game} synergy={synergy} />
 
+      {lastEvolution && (
+        <EvolutionBanner
+          event={lastEvolution}
+          key={`${lastEvolution.ninjaId}-${lastEvolution.kind}-${lastEvolution.grade}-${lastEvolution.awakenings}`}
+        />
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Invocations */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
@@ -198,6 +268,49 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
             {formatNumber(GACHA.COST)} ryō par invocation · SSR garanti au bout de{" "}
             {GACHA.PITY_LIMIT} tirages ({save.player.pity}/{GACHA.PITY_LIMIT}).
           </p>
+
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-fuchsia-500/30 bg-gradient-to-r from-fuchsia-500/15 to-slate-900/60 p-3">
+            <NinjaPortrait
+              ninja={featured}
+              className="h-16 w-13 shrink-0"
+              frameClassName="ring-fuchsia-400"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-fuchsia-300">
+                Bannière à taux up · SSR en vedette
+              </p>
+              <p className="truncate text-sm font-semibold">
+                {featured.name} <span className="text-xs font-normal text-slate-400">({featured.title})</span>
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {Math.round(GACHA.BANNER_SSR_RATE * 100)} % de SSR · la pitié {GACHA.PITY_LIMIT} garantit {featured.name} · doublons = fragments
+              </p>
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              onClick={() => {
+                if (!actions.pullBanner()) {
+                  window.alert(`Il vous faut ${formatNumber(GACHA.COST)} ryō pour invoquer sur la bannière.`);
+                }
+              }}
+              className="rounded-lg bg-fuchsia-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-fuchsia-500 transition-colors"
+            >
+              Bannière ({formatNumber(GACHA.COST)} ryō)
+            </button>
+            <button
+              onClick={() => {
+                if (!actions.pullMultiBanner()) {
+                  window.alert(
+                    `Il vous faut ${formatNumber(multiPullCost())} ryō pour la bannière x${GACHA.MULTI_PULL_SIZE}.`
+                  );
+                }
+              }}
+              className="rounded-lg bg-fuchsia-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-fuchsia-600 transition-colors"
+            >
+              Bannière x{GACHA.MULTI_PULL_SIZE} ({formatNumber(multiPullCost())} ryō)
+            </button>
+          </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               onClick={() => {
@@ -237,10 +350,29 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
               const n = findNinja(id);
               if (!n) return null;
               const grade = gradeOf(save.player, id);
-              const eff = effectiveNinja(n, grade, save.player.ninjaAffinity[id] ?? 0);
+              const awakenings = awakeningsOf(save.player, id);
+              const level = ninjaLevelOf(save.player, id);
+              const nExp = ninjaExpOf(save.player, id);
+              const eff = effectiveNinja(
+                n,
+                grade,
+                save.player.ninjaAffinity[id] ?? 0,
+                awakenings,
+                level,
+                talentBonusOf(save.player, id)
+              );
+              const bd = statBreakdown(
+                n,
+                grade,
+                save.player.ninjaAffinity[id] ?? 0,
+                awakenings,
+                level,
+                talentBonusOf(save.player, id)
+              );
               const rank = affinityRankFor(save.player.ninjaAffinity[id] ?? 0);
               const nextRank = nextAffinityRank(save.player.ninjaAffinity[id] ?? 0);
               const cost = canEvolve(grade) ? evolutionCost(grade) : null;
+              const awakening = !cost && canAwaken(awakenings) ? awakeningCost(awakenings) : null;
               return (
                 <li
                   key={id}
@@ -262,15 +394,67 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                       <span className="text-amber-300" title={`Grade ${grade}`}>
                         {STARS.slice(0, grade).join("")}
                       </span>
+                      {awakenings > 0 && (
+                        <span
+                          className="ml-1 text-fuchsia-300"
+                          title={`Éveil ${awakenings}/${MAX_AWAKENINGS}`}
+                        >
+                          {"◆".repeat(awakenings)}
+                        </span>
+                      )}
+                      <span className="ml-1 rounded bg-sky-500/20 px-1 text-[10px] font-semibold text-sky-300">
+                        Nv {level}
+                      </span>
                     </p>
                     <p className="mt-0.5 text-slate-400">
                       {n.rarity} · {n.element} · ATQ {eff.atk} · PV {eff.hp} · {n.jutsu.name}
                     </p>
+                    {level < MAX_NINJA_LEVEL && (
+                      <div
+                        className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800"
+                        title={`Exp de ${n.name} : ${nExp}/${expForNinjaLevel(level)}`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-500"
+                          style={{ width: `${Math.min(100, (nExp / expForNinjaLevel(level)) * 100)}%` }}
+                        />
+                      </div>
+                    )}
                     <p className="mt-0.5 text-[11px]" style={{ color: rank.color }}>
                       Affinité {rank.id}
                       {nextRank && <span className="text-slate-500"> · {save.player.ninjaAffinity[id] ?? 0}/{nextRank.min} pts</span>}
                     </p>
+                    {detailsId === id && (
+                      <div className="mt-1.5 rounded-lg bg-slate-800/70 p-2 text-[11px]">
+                        <p className="font-semibold text-slate-300">
+                          Base : ATQ {bd.base.atk} · PV {bd.base.hp} · Chakra {bd.base.chakraMax}
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                          {bd.sources.map((s) => (
+                            <li key={s.label} className="flex items-baseline justify-between gap-2 text-slate-400">
+                              <span>{s.label}</span>
+                              <span className="whitespace-nowrap text-slate-300">
+                                {s.mult !== 1 && `×${s.mult.toFixed(2)} `}
+                                {s.dmgBonus > 0 && `dégâts +${Math.round(s.dmgBonus * 100)} % `}
+                                {s.atkBonus > 0 && `ATQ +${Math.round(s.atkBonus * 100)} % `}
+                                {s.hpBonus > 0 && `PV +${Math.round(s.hpBonus * 100)} % `}
+                                {s.chakraBonus > 0 && `chakra +${Math.round(s.chakraBonus * 100)} %`}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-1 font-semibold text-slate-200">
+                          Total : ATQ {bd.total.atk} · PV {bd.total.hp} · Chakra {bd.total.chakraMax} · dégâts ×{bd.total.damageMultiplier.toFixed(2)}
+                        </p>
+                      </div>
+                    )}
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <button
+                        onClick={() => setDetailsId(detailsId === id ? null : id)}
+                        className="rounded bg-slate-700 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-600 transition-colors"
+                      >
+                        {detailsId === id ? "Masquer" : "Détails"}
+                      </button>
                       {save.player.team.includes(id) ? (
                         <>
                           <button
@@ -310,12 +494,61 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
                         >
                           Évoluer ({cost.fragments} frag., {cost.ryo} ryō)
                         </button>
+                      ) : awakening ? (
+                        <button
+                          onClick={() => {
+                            if (!actions.awakenNinjaById(id)) {
+                              window.alert(
+                                `Éveil impossible : ${awakening.fragments} fragments et ${awakening.ryo} ryō requis.`
+                              );
+                            }
+                          }}
+                          className="rounded bg-fuchsia-500 px-2 py-0.5 text-[10px] font-semibold text-slate-950 hover:bg-fuchsia-400 transition-colors"
+                        >
+                          Éveiller ({awakening.fragments} frag., {awakening.ryo} ryō)
+                        </button>
                       ) : (
                         <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-500">
-                          Grade maximum
+                          Éveil maximum
                         </span>
                       )}
+                      <button
+                        onClick={() => setExpandedTalents(expandedTalents === id ? null : id)}
+                        className="rounded bg-violet-600/80 px-2 py-0.5 text-[10px] font-medium hover:bg-violet-500 transition-colors"
+                      >
+                        🔮 Talents ({talentsOf(save.player, id).length}/{TALENTS.length})
+                      </button>
                     </div>
+                    {expandedTalents === id && (
+                      <ul className="mt-2 space-y-1 rounded-lg bg-slate-800/60 p-2">
+                        {TALENTS.map((t) => {
+                          const unlocked = talentsOf(save.player, id).includes(t.id);
+                          return (
+                            <li key={t.id} className="flex items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <span className="mr-1" aria-hidden="true">{t.icon}</span>
+                                {t.label} <span className="text-slate-500">· {t.description}</span>
+                              </span>
+                              {unlocked ? (
+                                <span className="text-emerald-400">✓</span>
+                              ) : (
+                                <button
+                                  onClick={() => {
+                                    if (!actions.unlockTalent(id, t.id)) {
+                                      window.alert(`Talent impossible : ${t.cost} fragments requis.`);
+                                    }
+                                  }}
+                                  disabled={save.player.fragments < t.cost}
+                                  className="rounded bg-violet-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  {t.cost} frag.
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
                 </li>
               );
@@ -330,6 +563,37 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       </div>
 
       <GuildsSection game={game} />
+
+      <AchievementsSection game={game} />
+
+      <CodexSection game={game} />
+    </div>
+  );
+}
+
+function EvolutionBanner({ event }: { event: EvolutionEvent }) {
+  const n = findNinja(event.ninjaId);
+  if (!n) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-fuchsia-500/15 px-3 py-2 text-sm text-fuchsia-200 ring-1 ring-fuchsia-500/40 animate-pop">
+      <NinjaPortrait
+        ninja={n}
+        className="h-12 w-10 shrink-0"
+        frameClassName={n.rarity === "SSR" ? "ring-amber-400" : "ring-sky-400"}
+      />
+      <p>
+        {event.kind === "evolution" ? (
+          <>
+            ✨ <span className="font-semibold">{n.name}</span> passe au grade {event.grade}★
+          </>
+        ) : (
+          <>
+            🌟 <span className="font-semibold">{n.name}</span> s&apos;éveille ({event.awakenings}/
+            {MAX_AWAKENINGS})
+          </>
+        )}{" "}
+        <span className="text-xs text-fuchsia-300/80">+{event.affinityGained} affinité</span>
+      </p>
     </div>
   );
 }
@@ -403,6 +667,269 @@ function MultiPullBanner({ game }: { game: UseGameProgress }) {
 
 // --- Mini-jeu : Réflexe ------------------------------------------------------
 
+function GuildQuestPanel({
+  game,
+  membership,
+}: {
+  game: UseGameProgress;
+  membership: GuildMembership;
+}) {
+  const { save, actions } = game;
+  const now = Date.now();
+  const state = rollGuildQuest(save.guildQuest, membership, now);
+  const quest = guildQuestFor(now);
+  const prog = guildQuestProgress(quest, state, membership);
+  const done = prog >= quest.amount;
+  const claimed = state.claimed;
+  return (
+    <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">🗓️ Quête de guilde · {quest.label}</p>
+        <span className="text-[11px] text-slate-500">{state.weekKey}</span>
+      </div>
+      <p className="mt-0.5 text-xs text-slate-400">{quest.description}</p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700">
+          <div
+            className={
+              "h-full rounded-full transition-all duration-500 " +
+              (done ? "bg-gradient-to-r from-emerald-400 to-teal-300" : "bg-slate-500")
+            }
+            style={{ width: `${Math.min(100, (prog / quest.amount) * 100)}%` }}
+          />
+        </div>
+        <span className="text-[11px] text-slate-500">
+          {prog}/{quest.amount}
+        </span>
+      </div>
+      {done && !claimed && (
+        <button
+          onClick={() => {
+            const r = actions.claimGuildQuest();
+            if (r) {
+              window.alert(
+                `Quête de guilde « ${quest.label} » : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
+              );
+            }
+          }}
+          className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+        >
+          Réclamer (+{quest.rewards.exp} exp, +{quest.rewards.ryo} ryō, +{quest.rewards.fragments} frag., +{quest.rewards.contribution} contrib.)
+        </button>
+      )}
+      {claimed && (
+        <p className="mt-2 text-xs text-emerald-400">✓ Récompense de la semaine réclamée</p>
+      )}
+    </div>
+  );
+}
+
+function GuildBossPanel({
+  game,
+  membership,
+}: {
+  game: UseGameProgress;
+  membership: GuildMembership;
+}) {
+  const { save, actions } = game;
+  const now = Date.now();
+  const state = rollGuildBoss(save.guildBoss, now);
+  const boss = guildBossFor(now);
+  const pct = Math.max(0, Math.min(100, (state.hp / boss.hpMax) * 100));
+  return (
+    <div className="mt-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">
+          <span className="mr-1" aria-hidden="true">{boss.icon}</span>Boss de guilde · {boss.name}
+        </p>
+        <span className="text-[11px] text-slate-500">{state.weekKey}</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-700">
+          <div
+            className={
+              "h-full rounded-full transition-all duration-500 " +
+              (state.defeated
+                ? "bg-gradient-to-r from-emerald-400 to-teal-300"
+                : "bg-gradient-to-r from-rose-500 to-red-400")
+            }
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <span className="whitespace-nowrap text-[11px] text-slate-500">
+          {formatNumber(state.hp)}/{formatNumber(boss.hpMax)} PV
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Chaque victoire de mission inflige {formatNumber(bossDamagePerVictory(save.player))} dégâts au boss.
+      </p>
+      {state.defeated && !state.claimed && (
+        <button
+          onClick={() => {
+            const r = actions.claimGuildBoss();
+            if (r) {
+              window.alert(
+                `Boss « ${boss.name} » vaincu : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
+              );
+            }
+          }}
+          className="mt-2 w-full rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 transition-colors"
+        >
+          Réclamer (+{boss.rewards.exp} exp, +{boss.rewards.ryo} ryō, +{boss.rewards.fragments} frag., +{boss.rewards.contribution} contrib.)
+        </button>
+      )}
+      {state.claimed && (
+        <p className="mt-2 text-xs text-emerald-400">✓ Boss de la semaine vaincu et récompensé</p>
+      )}
+    </div>
+  );
+}
+
+function AchievementsSection({ game }: { game: UseGameProgress }) {
+  const { save, actions } = game;
+  const unlocked = save.achievements.unlocked;
+  const claimed = save.achievements.claimed;
+  const unclaimed = unlocked.filter((id) => !claimed.includes(id));
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-lg font-semibold">🏆 Succès</h3>
+        <span className="text-xs text-slate-400">
+          {unlocked.length}/{ACHIEVEMENTS.length} débloqués
+          {unclaimed.length > 0 && (
+            <span className="ml-2 text-amber-300">· {unclaimed.length} à réclamer</span>
+          )}
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {ACHIEVEMENTS.map((a) => {
+          const isUnlocked = unlocked.includes(a.id);
+          const isClaimed = claimed.includes(a.id);
+          return (
+            <li
+              key={a.id}
+              className={
+                "rounded-xl p-3 ring-1 " +
+                (isUnlocked
+                  ? "bg-amber-500/10 ring-amber-500/30"
+                  : "bg-slate-800/50 opacity-70 ring-slate-700/50")
+              }
+            >
+              <p className="text-sm font-medium">
+                <span className="mr-1.5" aria-hidden="true">{a.icon}</span>
+                {a.label}
+                {isClaimed && <span className="ml-2 text-[10px] text-emerald-400">✓ réclamé</span>}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">{a.description}</p>
+              {isUnlocked && !isClaimed && (
+                <button
+                  onClick={() => {
+                    const r = actions.claimAchievementById(a.id);
+                    if (r) {
+                      window.alert(
+                        `Succès « ${a.label} » : +${r.exp} exp, +${r.ryo} ryō` +
+                          (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                          "."
+                      );
+                    }
+                  }}
+                  className="mt-2 w-full rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+                >
+                  Réclamer (+{a.rewards.exp} exp
+                  {a.rewards.ryo > 0 ? `, +${a.rewards.ryo} ryō` : ""}
+                  {a.rewards.fragments > 0 ? `, +${a.rewards.fragments} frag.` : ""})
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function CodexSection({ game }: { game: UseGameProgress }) {
+  const { save, actions } = game;
+  const ctx: CodexContext = {
+    ownedIds: save.player.ninjas,
+    grades: Object.fromEntries(save.player.ninjas.map((n) => [n, gradeOf(save.player, n)])),
+  };
+  const status = codexStatus(ctx, save.codex);
+  const claimedCount = status.filter((x) => x.claimed).length;
+  const claimable = status.filter((x) => x.met && !x.claimed).length;
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-lg font-semibold">📖 Codex</h3>
+        <span className="text-xs text-slate-400">
+          {claimedCount}/{CODEX_MILESTONES.length} paliers réclamés
+          {claimable > 0 && (
+            <span className="ml-2 text-amber-300">· {claimable} à réclamer</span>
+          )}
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {status.map((s) => (
+          <li
+            key={s.milestone.id}
+            className={
+              "rounded-xl p-3 ring-1 " +
+              (s.met
+                ? "bg-indigo-500/10 ring-indigo-500/30"
+                : "bg-slate-800/50 opacity-70 ring-slate-700/50")
+            }
+          >
+            <p className="text-sm font-medium">
+              <span className="mr-1.5" aria-hidden="true">{s.milestone.icon}</span>
+              {s.milestone.label}
+              {s.claimed && (
+                <span className="ml-2 text-[10px] text-emerald-400">✓ réclamé</span>
+              )}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">{s.milestone.description}</p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700">
+                <div
+                  className={
+                    "h-full rounded-full transition-all duration-500 " +
+                    (s.met ? "bg-gradient-to-r from-indigo-400 to-violet-400" : "bg-slate-500")
+                  }
+                  style={{ width: `${Math.min(100, (s.current / s.target) * 100)}%` }}
+                />
+              </div>
+              <span className="whitespace-nowrap text-[11px] text-slate-500">
+                {s.current}/{s.target}
+              </span>
+            </div>
+            {s.met && !s.claimed && (
+              <button
+                onClick={() => {
+                  const r = actions.claimCodexById(s.milestone.id);
+                  if (r) {
+                    window.alert(
+                      `Codex « ${s.milestone.label} » : +${r.exp} exp, +${r.ryo} ryō` +
+                        (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
+                        "."
+                    );
+                  }
+                }}
+                className="mt-2 w-full rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition-colors"
+              >
+                Réclamer (+{s.milestone.rewards.exp} exp
+                {s.milestone.rewards.ryo > 0 ? `, +${s.milestone.rewards.ryo} ryō` : ""}
+                {s.milestone.rewards.fragments > 0
+                  ? `, +${s.milestone.rewards.fragments} frag.`
+                  : ""}
+                )
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function GuildsSection({ game }: { game: UseGameProgress }) {
   const membership = game.save.guild;
   const joined = membership?.guildId ?? null;
@@ -428,6 +955,8 @@ function GuildsSection({ game }: { game: UseGameProgress }) {
           Votre contribution : <span className="text-amber-300">{formatNumber(membership.contribution)} points</span>.
         </p>
       )}
+      {joined && membership && <GuildQuestPanel game={game} membership={membership} />}
+      {joined && membership && <GuildBossPanel game={game} membership={membership} />}
       <ul className="mt-3 grid gap-2 sm:grid-cols-3">
         {leaderboard(SAMPLE_GUILDS).map((g, i) => (
           <li key={g.id} className="rounded-xl bg-slate-800/50 p-3">

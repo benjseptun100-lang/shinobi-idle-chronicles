@@ -1,5 +1,5 @@
 /**
- * Route API : classement global.
+ * Fonction Vercel : classement global.
  * GET /api/leaderboard           -> classement des rivaux (mode démo embarqué)
  * GET /api/leaderboard?pseudo=..&power=..&level=.. -> classement fusionné avec le joueur
  *
@@ -8,7 +8,6 @@
  * répond avec les rivaux embarqués (`SAMPLE_LEADERBOARD`).
  */
 
-import { createServerFileRoute } from "@tanstack/start/server";
 import {
   SAMPLE_LEADERBOARD,
   mergeIntoLeaderboard,
@@ -16,7 +15,7 @@ import {
   toDomainEntries,
   type LeaderboardEntry,
   type ServerLeaderboardDto,
-} from "../../lib/leaderboard.ts";
+} from "../src/lib/leaderboard.ts";
 
 /** Accès base : à remplacer par le client PostgreSQL en production. */
 async function withDatabase<T>(fn: null | (() => Promise<T> | T), fallback: () => T): Promise<T> {
@@ -38,7 +37,7 @@ function dtoOf(entries: LeaderboardEntry[]): ServerLeaderboardDto {
   };
 }
 
-export const Route = createServerFileRoute("/api/leaderboard").handler(async ({ request }) => {
+export default async function handler(request: Request): Promise<Response> {
   if (request.method !== "GET") {
     return new Response(JSON.stringify({ error: "Méthode non autorisée." }), {
       status: 405,
@@ -93,6 +92,4 @@ export const Route = createServerFileRoute("/api/leaderboard").handler(async ({ 
       headers: { "Content-Type": "application/json" },
     });
   });
-});
-
-export { validateLeaderboardDto, toDomainEntries };
+}

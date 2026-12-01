@@ -8,6 +8,25 @@
 
 import { z } from "zod";
 import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
+import { createDailiesState, dateKeyOf, rollDailies, type DailiesState } from "./dailies.ts";
+import {
+  createAchievementsState,
+  type AchievementsState,
+} from "./achievements.ts";
+import {
+  createGuildQuestState,
+  rollGuildQuest,
+  weekKeyOf,
+  type GuildQuestState,
+} from "./guild-quest.ts";
+import {
+  createGuildBossState,
+  guildBossFor,
+  rollGuildBoss,
+  type GuildBossState,
+} from "./guild-boss.ts";
+import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
+import { createCodexState, type CodexState } from "./codex.ts";
 import {
   createQuestProgress,
   type QuestProgressState,
@@ -33,6 +52,10 @@ export const playerStateSchema = z.object({
   team: z.array(z.string()).max(3),
   ninjaGrades: z.record(z.string(), z.number().int().min(1).max(5)),
   ninjaAffinity: z.record(z.string(), z.number().int().min(0)),
+  ninjaAwakenings: z.record(z.string(), z.number().int().min(0).max(3)),
+  ninjaLevels: z.record(z.string(), z.number().int().min(1).max(30)),
+  ninjaExp: z.record(z.string(), z.number().int().min(0)),
+  ninjaTalents: z.record(z.string(), z.array(z.string())),
   lastSeenAt: z.number().int().min(0),
 });
 
@@ -55,6 +78,7 @@ export const equipmentStateSchema = z.object({
     tenue: z.string().nullable(),
     talisman: z.string().nullable(),
   }),
+  levels: z.record(z.string(), z.number().int().min(0).max(5)),
 });
 
 export const profileSchema = z.object({
@@ -78,6 +102,54 @@ export const missionsStateSchema = z.object({
   cleared: z.array(z.string()),
 });
 
+export const dailiesStateSchema = z.object({
+  /** Clé du jour « AAAA-MM-JJ » auquel se rapporte l'état. */
+  dateKey: z.string(),
+  /** Compteurs cumulés au début de la journée (snapshot). */
+  base: z.record(z.string(), z.number().int().min(0)),
+  /** Quêtes du jour déjà réclamées. */
+  claimed: z.array(z.string()),
+});
+
+export const achievementsStateSchema = z.object({
+  /** Succès débloqués. */
+  unlocked: z.array(z.string()),
+  /** Succès dont la récompense a été réclamée. */
+  claimed: z.array(z.string()),
+});
+
+export const codexStateSchema = z.object({
+  /** Paliers de collection dont la récompense a été réclamée. */
+  claimed: z.array(z.string()),
+});
+
+export const guildQuestStateSchema = z.object({
+  /** Clé de semaine ISO « AAAA-Www ». */
+  weekKey: z.string(),
+  /** Contribution au début de la semaine (snapshot). */
+  baseContribution: z.number().int().min(0),
+  /** Récompense hebdomadaire déjà réclamée. */
+  claimed: z.boolean(),
+});
+
+export const guildBossStateSchema = z.object({
+  /** Clé de semaine ISO du boss affronté. */
+  weekKey: z.string(),
+  /** PV restantes du boss. */
+  hp: z.number().int().min(0),
+  defeated: z.boolean(),
+  claimed: z.boolean(),
+});
+
+export const streakStateSchema = z.object({
+  /** Dernier jour joué (clé « AAAA-MM-JJ »). */
+  lastDay: z.string(),
+  /** Jours consécutifs. */
+  count: z.number().int().min(0),
+  /** Jour du bonus déjà réclamé, ou null. */
+  claimedDay: z.string().nullable(),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -95,6 +167,12 @@ export const saveSchema = z.object({
     })
     .nullable(),
   missions: missionsStateSchema,
+  dailies: dailiesStateSchema,
+  achievements: achievementsStateSchema,
+  codex: codexStateSchema,
+  guildQuest: guildQuestStateSchema,
+  guildBoss: guildBossStateSchema,
+  streak: streakStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -123,6 +201,7 @@ export interface FullSave {
   equipment: {
     owned: string[];
     equipped: { arme: string | null; artefact: string | null; tenue: string | null; talisman: string | null };
+    levels: Record<string, number>;
   };
   vip: VipState;
   /** Personnalisation du profil. */
@@ -133,6 +212,18 @@ export interface FullSave {
   guild: GuildMembership | null;
   /** Missions remportées au moins une fois. */
   missions: { cleared: string[] };
+  /** Quêtes quotidiennes rotatives (jour courant, snapshot, réclamations). */
+  dailies: DailiesState;
+  /** Succès débloqués / réclamés. */
+  achievements: AchievementsState;
+  /** Codex : paliers de collection réclamés. */
+  codex: CodexState;
+  /** Quête de guilde hebdomadaire (semaine ISO, snapshot de contribution). */
+  guildQuest: GuildQuestState;
+  /** Boss de guilde hebdomadaire (PV, vaincu, réclamé). */
+  guildBoss: GuildBossState;
+  /** Série de connexion (dernier jour, compte, bonus réclamé). */
+  streak: StreakState;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,12 +235,18 @@ export function createDefaultSave(now = Date.now()): FullSave {
     player: migrateState(null, now),
     quests: createQuestProgress(),
     buildings: { levels: {}, expInvested: {} },
-    equipment: { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null } },
+    equipment: { owned: [], equipped: { arme: null, artefact: null, tenue: null, talisman: null }, levels: {} },
     vip: { active: false, since: null, lastChestAt: null },
     miniGames: {},
     profile: { avatar: "\u{1F977}", color: "#fbbf24", titleId: null },
     guild: null,
     missions: { cleared: [] },
+    dailies: createDailiesState(now),
+    achievements: createAchievementsState(),
+    codex: createCodexState(),
+    guildQuest: createGuildQuestState(now),
+    guildBoss: createGuildBossState(now),
+    streak: createStreakState(now),
   };
 }
 
@@ -168,6 +265,12 @@ export function serialize(save: FullSave): string {
     profile: save.profile,
     guild: save.guild,
     missions: save.missions,
+    dailies: save.dailies,
+    achievements: save.achievements,
+    codex: save.codex,
+    guildQuest: save.guildQuest,
+    guildBoss: save.guildBoss,
+    streak: save.streak,
   });
 }
 
@@ -222,6 +325,13 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   const equippedRaw = (equipRaw.equipped ?? {}) as Record<string, unknown>;
   const slotOf = (v: unknown): string | null =>
     typeof v === "string" ? v : null;
+  const levelsRaw = (equipRaw.levels ?? {}) as Record<string, unknown>;
+  const levels: Record<string, number> = {};
+  for (const [k, v] of Object.entries(levelsRaw)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      levels[k] = Math.max(0, Math.min(5, Math.floor(v)));
+    }
+  }
   const equipment = {
     owned: Array.isArray(equipRaw.owned)
       ? equipRaw.owned.filter((x): x is string => typeof x === "string")
@@ -232,6 +342,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       tenue: slotOf(equippedRaw.tenue),
       talisman: slotOf(equippedRaw.talisman),
     },
+    levels,
   };
 
   const vipRaw = (candidate.vip ?? {}) as Record<string, unknown>;
@@ -274,6 +385,75 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
       : [],
   };
 
+  const dailiesRaw = (candidate.dailies ?? {}) as Record<string, unknown>;
+  const dailiesBase: Record<string, number> = {};
+  if (typeof dailiesRaw.base === "object" && dailiesRaw.base !== null) {
+    for (const [k, v] of Object.entries(dailiesRaw.base as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v)) dailiesBase[k] = Math.max(0, Math.floor(v));
+    }
+  }
+  const dailiesParsed: DailiesState = {
+    dateKey: typeof dailiesRaw.dateKey === "string" ? dailiesRaw.dateKey : dateKeyOf(now),
+    base: dailiesBase,
+    claimed: Array.isArray(dailiesRaw.claimed)
+      ? dailiesRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+  // Bascule de jour au chargement : nouveau snapshot des compteurs.
+  const dailies = rollDailies(dailiesParsed, quests.counters, now);
+
+  const achievementsRaw = (candidate.achievements ?? {}) as Record<string, unknown>;
+  const achievements: AchievementsState = {
+    unlocked: Array.isArray(achievementsRaw.unlocked)
+      ? achievementsRaw.unlocked.filter((x): x is string => typeof x === "string")
+      : [],
+    claimed: Array.isArray(achievementsRaw.claimed)
+      ? achievementsRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+
+  const codexRaw = (candidate.codex ?? {}) as Record<string, unknown>;
+  const codex: CodexState = {
+    claimed: Array.isArray(codexRaw.claimed)
+      ? codexRaw.claimed.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+
+  const gqRaw = (candidate.guildQuest ?? {}) as Record<string, unknown>;
+  const guildQuestParsed: GuildQuestState = {
+    weekKey: typeof gqRaw.weekKey === "string" ? gqRaw.weekKey : weekKeyOf(now),
+    baseContribution:
+      typeof gqRaw.baseContribution === "number" && Number.isFinite(gqRaw.baseContribution)
+        ? Math.max(0, Math.floor(gqRaw.baseContribution))
+        : 0,
+    claimed: gqRaw.claimed === true,
+  };
+  // Bascule de semaine au chargement : nouveau snapshot de contribution.
+  const guildQuest = rollGuildQuest(guildQuestParsed, guild, now);
+
+  const bossRaw = (candidate.guildBoss ?? {}) as Record<string, unknown>;
+  const guildBossParsed: GuildBossState = {
+    weekKey: typeof bossRaw.weekKey === "string" ? bossRaw.weekKey : weekKeyOf(now),
+    hp:
+      typeof bossRaw.hp === "number" && Number.isFinite(bossRaw.hp)
+        ? Math.max(0, Math.floor(bossRaw.hp))
+        : guildBossFor(now).hpMax,
+    defeated: bossRaw.defeated === true,
+    claimed: bossRaw.claimed === true,
+  };
+  const guildBoss = rollGuildBoss(guildBossParsed, now);
+
+  const streakRaw = (candidate.streak ?? {}) as Record<string, unknown>;
+  const streakParsed: StreakState = {
+    lastDay: typeof streakRaw.lastDay === "string" ? streakRaw.lastDay : dateKeyOf(now),
+    count:
+      typeof streakRaw.count === "number" && Number.isFinite(streakRaw.count)
+        ? Math.max(0, Math.floor(streakRaw.count))
+        : 1,
+    claimedDay: typeof streakRaw.claimedDay === "string" ? streakRaw.claimedDay : null,
+  };
+  const streak = rollStreak(streakParsed, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -284,6 +464,12 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     profile,
     guild,
     missions,
+    dailies,
+    achievements,
+    codex,
+    guildQuest,
+    guildBoss,
+    streak,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
