@@ -1460,7 +1460,16 @@ test("missions S : boss Kage des Ombres et gardien du sceau bien calibrés", () 
   const m10 = findMission("m10-kage");
   const m9 = findMission("m9-sceau");
   assert.equal(m10.rank, "S");
-  assert.equal(m10.enemy.hp, 5200);
+  // Le boss final est la mission la plus coriace du jeu (références au
+  // niveau de déblocage, voir missionScale dans src/lib/combat.ts).
+  assert.equal(
+    MISSIONS.every((m) => m.enemy.hp <= m10.enemy.hp),
+    true
+  );
+  assert.equal(
+    MISSIONS.every((m) => m.enemy.atk <= m10.enemy.atk),
+    true
+  );
   assert.ok(m10.rewards.exp > findMission("m8-demon").rewards.exp);
   assert.ok(m9.rewards.exp > findMission("m8-demon").rewards.exp - 1);
   assert.ok(m9.unlockLevel > findMission("m8-demon").unlockLevel);

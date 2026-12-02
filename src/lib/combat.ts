@@ -80,9 +80,15 @@ export interface Mission {
     name: string;
     element: Element;
     glyph: string;
-    /** Attaque de base, avant mise à l'échelle du niveau du joueur. */
+    /** Attaque de référence, telle que subie au niveau de déblocage de la
+     * mission ; mise à l'échelle selon le niveau du joueur (voir
+     * `missionScale`).
+     */
     atk: number;
-    /** Points de vie de base, avant mise à l'échelle. */
+    /**
+     * Points de vie de référence, tels qu'affichés au niveau de déblocage ;
+     * mis à l'échelle selon le niveau du joueur (voir `missionScale`).
+     */
     hp: number;
   };
   /** Récompenses de base ; la première victoire les double. */
@@ -96,7 +102,7 @@ export const MISSIONS: Mission[] = [
     description: "Des rônins rôdent autour du village la nuit.",
     rank: "D",
     unlockLevel: 1,
-    enemy: { name: "Bandit des Chemins", element: "terre", glyph: "敵", atk: 14, hp: 120 },
+    enemy: { name: "Bandit des Chemins", element: "terre", glyph: "敵", atk: 11, hp: 500 },
     rewards: { exp: 40, ryo: 60, fragments: 4 },
   },
   {
@@ -105,7 +111,7 @@ export const MISSIONS: Mission[] = [
     description: "Quelqu'un pille les greniers du village à la tombée de la nuit.",
     rank: "D",
     unlockLevel: 3,
-    enemy: { name: "Rônin Affamé", element: "vent", glyph: "餓", atk: 20, hp: 200 },
+    enemy: { name: "Rônin Affamé", element: "vent", glyph: "餓", atk: 15, hp: 600 },
     rewards: { exp: 90, ryo: 110, fragments: 6 },
   },
   {
@@ -114,7 +120,7 @@ export const MISSIONS: Mission[] = [
     description: "Le convoi de Denbeï doit franchir la passe sans encombre.",
     rank: "C",
     unlockLevel: 6,
-    enemy: { name: "Brigand au Kabuto", element: "foudre", glyph: "賊", atk: 30, hp: 380 },
+    enemy: { name: "Brigand au Kabuto", element: "foudre", glyph: "賊", atk: 22, hp: 800 },
     rewards: { exp: 180, ryo: 200, fragments: 8 },
   },
   {
@@ -123,7 +129,7 @@ export const MISSIONS: Mission[] = [
     description: "Une créature bloque le seul pont vers la ville marchande.",
     rank: "C",
     unlockLevel: 9,
-    enemy: { name: "Chimère des Marais", element: "eau", glyph: "妖", atk: 40, hp: 560 },
+    enemy: { name: "Chimère des Marais", element: "eau", glyph: "妖", atk: 26, hp: 850 },
     rewards: { exp: 280, ryo: 320, fragments: 10 },
   },
   {
@@ -132,7 +138,7 @@ export const MISSIONS: Mission[] = [
     description: "Un shinobi renégat sème le chaos dans les rues basses.",
     rank: "B",
     unlockLevel: 13,
-    enemy: { name: "Shinobi Renégat", element: "foudre", glyph: "忍", atk: 55, hp: 900 },
+    enemy: { name: "Shinobi Renégat", element: "foudre", glyph: "忍", atk: 36, hp: 1250 },
     rewards: { exp: 450, ryo: 480, fragments: 14 },
   },
   {
@@ -141,7 +147,7 @@ export const MISSIONS: Mission[] = [
     description: "Le camp retranché des Hommes-Masques attend un assaut direct.",
     rank: "B",
     unlockLevel: 17,
-    enemy: { name: "Ôni à Deux Lames", element: "feu", glyph: "鬼", atk: 72, hp: 1350 },
+    enemy: { name: "Ôni à Deux Lames", element: "feu", glyph: "鬼", atk: 46, hp: 1500 },
     rewards: { exp: 650, ryo: 700, fragments: 18 },
   },
   {
@@ -150,7 +156,7 @@ export const MISSIONS: Mission[] = [
     description: "Un samouraï corrompu terrorise les paysans du fief voisin.",
     rank: "A",
     unlockLevel: 22,
-    enemy: { name: "Samouraï Corrompu", element: "terre", glyph: "侍", atk: 95, hp: 2100 },
+    enemy: { name: "Samouraï Corrompu", element: "terre", glyph: "侍", atk: 56, hp: 2100 },
     rewards: { exp: 1000, ryo: 1100, fragments: 24 },
   },
   {
@@ -159,7 +165,7 @@ export const MISSIONS: Mission[] = [
     description: "Le sceau faiblit : Sōma s'éveille, et le village regarde vers vous.",
     rank: "S",
     unlockLevel: 30,
-    enemy: { name: "Sōma, le Démon Scellé", element: "feu", glyph: "魔", atk: 130, hp: 3600 },
+    enemy: { name: "Sōma, le Démon Scellé", element: "feu", glyph: "魔", atk: 92, hp: 6500 },
     rewards: { exp: 2000, ryo: 2400, fragments: 40 },
   },
   {
@@ -168,7 +174,7 @@ export const MISSIONS: Mission[] = [
     description: "Un ancien gardien veille sur le sceau du village depuis des siècles.",
     rank: "S",
     unlockLevel: 32,
-    enemy: { name: "Gardien du Sceau", element: "eau", glyph: "結", atk: 140, hp: 4200 },
+    enemy: { name: "Gardien du Sceau", element: "eau", glyph: "結", atk: 96, hp: 7400 },
     rewards: { exp: 2400, ryo: 2600, fragments: 45 },
   },
   {
@@ -177,7 +183,7 @@ export const MISSIONS: Mission[] = [
     description: "La légende du village sort de l'ombre. Seul un vrai Kage peut l'arrêter.",
     rank: "S",
     unlockLevel: 34,
-    enemy: { name: "Kage des Ombres", element: "vent", glyph: "影", atk: 160, hp: 5200 },
+    enemy: { name: "Kage des Ombres", element: "vent", glyph: "影", atk: 104, hp: 9500 },
     rewards: { exp: 3000, ryo: 3600, fragments: 60 },
   },
 ];
@@ -244,6 +250,36 @@ export interface CreateCombatOptions {
   synergy?: TeamSynergy;
 }
 
+// ---------------------------------------------------------------------------
+// Mise à l'échelle des missions
+// ---------------------------------------------------------------------------
+
+/**
+ * Niveau du dernier rang (Kage) : sert de plafond au terme quadratique de la
+ * courbe de mise à l'échelle. Au-delà, la puissance du joueur redevient
+ * linéaire (les bonus de rang sont tous acquis) et la courbe ennemie le
+ * redevient aussi, légèrement en dessous : progresser finit toujours par payer.
+ */
+const RANK_CAP_LEVEL = 40;
+
+/**
+ * Courbe de mise à l'échelle d'une mission selon le niveau du joueur.
+ *
+ * Les statistiques de référence d'une mission sont celles qu'elle présente au
+ * niveau exact de son déblocage. Quand le joueur progresse, l'ennemi suit une
+ * courbe linéaire (comme les statistiques du joueur) augmentée d'un terme
+ * quadratique saturé à `RANK_CAP_LEVEL`, qui épouse les bonus cumulés de rang,
+ * d'équipement et de ninjas du joueur : une vieille mission reste un défi
+ * au lieu de devenir triviale, sans jamais devenir injouable.
+ */
+export function missionScale(playerLevel: number, unlockLevel: number): { hp: number; atk: number } {
+  const curve = (linear: number, quad: number, level: number): number =>
+    1 + linear * level + quad * Math.min(level, RANK_CAP_LEVEL) ** 2;
+  const hp = curve(0.05, 0.0012, playerLevel) / curve(0.05, 0.0012, unlockLevel);
+  const atk = curve(0.04, 0.0009, playerLevel) / curve(0.04, 0.0009, unlockLevel);
+  return { hp, atk };
+}
+
 /**
  * Prépare un combat : statistiques du joueur (issues de `computeStats`)
  * converties en points de combat, ennemi mis à l'échelle du niveau.
@@ -265,13 +301,12 @@ export function createCombat(opts: CreateCombatOptions): CombatState {
   player.hp = player.hpMax;
   player.chakra = player.chakraMax;
 
-  const scaleHp = 1 + playerLevel * 0.05;
-  const scaleAtk = 1 + playerLevel * 0.04;
+  const scale = missionScale(playerLevel, mission.unlockLevel);
   const enemy: Fighter = {
     name: mission.enemy.name,
-    hpMax: Math.floor(mission.enemy.hp * scaleHp),
+    hpMax: Math.floor(mission.enemy.hp * scale.hp),
     hp: 0,
-    atk: Math.floor(mission.enemy.atk * scaleAtk),
+    atk: Math.floor(mission.enemy.atk * scale.atk),
     element: mission.enemy.element,
     chakraMax: 0,
     chakra: 0,
