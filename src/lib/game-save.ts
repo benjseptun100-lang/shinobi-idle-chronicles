@@ -28,6 +28,12 @@ import {
 import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
 import { createCodexState, type CodexState } from "./codex.ts";
 import {
+  createSeasonState,
+  rollSeason,
+  seasonKeyOf,
+  type SeasonState,
+} from "./season.ts";
+import {
   createQuestProgress,
   type QuestProgressState,
 } from "./rpg.ts";
@@ -123,6 +129,13 @@ export const codexStateSchema = z.object({
   claimed: z.array(z.string()),
 });
 
+export const seasonStateSchema = z.object({
+  seasonKey: z.string(),
+  baseExp: z.number().min(0),
+  /** Niveaux réclamés. */
+  claimed: z.array(z.number().int().min(1)),
+});
+
 export const guildQuestStateSchema = z.object({
   /** Clé de semaine ISO « AAAA-Www ». */
   weekKey: z.string(),
@@ -170,6 +183,7 @@ export const saveSchema = z.object({
   dailies: dailiesStateSchema,
   achievements: achievementsStateSchema,
   codex: codexStateSchema,
+  season: seasonStateSchema,
   guildQuest: guildQuestStateSchema,
   guildBoss: guildBossStateSchema,
   streak: streakStateSchema,
@@ -218,6 +232,8 @@ export interface FullSave {
   achievements: AchievementsState;
   /** Codex : paliers de collection réclamés. */
   codex: CodexState;
+  /** Passe de saison (saison courante, snapshot d'exp, niveaux réclamés). */
+  season: SeasonState;
   /** Quête de guilde hebdomadaire (semaine ISO, snapshot de contribution). */
   guildQuest: GuildQuestState;
   /** Boss de guilde hebdomadaire (PV, vaincu, réclamé). */
@@ -244,6 +260,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     dailies: createDailiesState(now),
     achievements: createAchievementsState(),
     codex: createCodexState(),
+    season: createSeasonState(now, 0),
     guildQuest: createGuildQuestState(now),
     guildBoss: createGuildBossState(now),
     streak: createStreakState(now),
@@ -268,6 +285,7 @@ export function serialize(save: FullSave): string {
     dailies: save.dailies,
     achievements: save.achievements,
     codex: save.codex,
+    season: save.season,
     guildQuest: save.guildQuest,
     guildBoss: save.guildBoss,
     streak: save.streak,
@@ -402,6 +420,22 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   // Bascule de jour au chargement : nouveau snapshot des compteurs.
   const dailies = rollDailies(dailiesParsed, quests.counters, now);
 
+  const seasonRaw = (candidate.season ?? {}) as Record<string, unknown>;
+  const seasonParsed: SeasonState = {
+    seasonKey: typeof seasonRaw.seasonKey === "string" ? seasonRaw.seasonKey : seasonKeyOf(now),
+    baseExp:
+      typeof seasonRaw.baseExp === "number" && Number.isFinite(seasonRaw.baseExp)
+        ? Math.max(0, Math.floor(seasonRaw.baseExp))
+        : 0,
+    claimed: Array.isArray(seasonRaw.claimed)
+      ? seasonRaw.claimed.filter(
+          (x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1
+        )
+      : [],
+  };
+  // Bascule de saison au chargement : nouveau snapshot d'exp cumulative.
+  const season = rollSeason(seasonParsed, quests.counters.exp_cumule, now);
+
   const achievementsRaw = (candidate.achievements ?? {}) as Record<string, unknown>;
   const achievements: AchievementsState = {
     unlocked: Array.isArray(achievementsRaw.unlocked)
@@ -467,6 +501,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     dailies,
     achievements,
     codex,
+    season,
     guildQuest,
     guildBoss,
     streak,

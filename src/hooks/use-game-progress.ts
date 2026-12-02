@@ -40,6 +40,12 @@ import {
 } from "../lib/achievements.ts";
 import { CODEX_MILESTONES, claimCodex, type CodexContext } from "../lib/codex.ts";
 import {
+  SEASON_TRACK,
+  claimSeasonLevel,
+  rollSeason,
+  type SeasonReward,
+} from "../lib/season.ts";
+import {
   claimGuildQuest,
   guildQuestFor,
   rollGuildQuest,
@@ -131,6 +137,7 @@ export interface UseGameProgress {
     claimDailyById: (questId: string) => { exp: number; ryo: number; fragments: number } | null;
     claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
+    claimSeasonLevelById: (level: number) => SeasonReward | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
@@ -217,6 +224,7 @@ export function useGameProgress(): UseGameProgress {
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
         guildBoss: rollGuildBoss(current.guildBoss, now),
         streak: rollStreak(current.streak, now),
+        season: rollSeason(current.season, quests.counters.exp_cumule, now),
       };
       setSave(next);
       persist(next);
@@ -244,6 +252,7 @@ export function useGameProgress(): UseGameProgress {
         guildQuest: rollGuildQuest(current.guildQuest, current.guild, now),
         guildBoss: rollGuildBoss(current.guildBoss, now),
         streak: rollStreak(current.streak, now),
+        season: rollSeason(current.season, current.quests.counters.exp_cumule, now),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -283,6 +292,7 @@ export function useGameProgress(): UseGameProgress {
           guildQuest: rollGuildQuest(s.guildQuest, s.guild),
           guildBoss: rollGuildBoss(s.guildBoss),
           streak: rollStreak(s.streak),
+          season: rollSeason(s.season, quests.counters.exp_cumule),
         };
       });
     }, TICK_INTERVAL_MS);
@@ -471,6 +481,26 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return rewards;
+      },
+      claimSeasonLevelById: (level) => {
+        let reward: SeasonReward | null = null;
+        setSave((s) => {
+          try {
+            if (level < 1 || level > SEASON_TRACK.length) return s;
+            const expCumule = s.quests.counters.exp_cumule;
+            const season = rollSeason(s.season, expCumule);
+            const next = claimSeasonLevel(season, expCumule, level);
+            const r = SEASON_TRACK[level - 1];
+            const { state: leveled } = gainExp(s.player, r.exp);
+            const withRyo = addRyo(leveled, r.ryo);
+            const player = addFragments(withRyo, r.fragments);
+            reward = r;
+            return { ...s, player, season: next };
+          } catch {
+            return s;
+          }
+        });
+        return reward;
       },
       claimGuildQuest: () => {
         let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;

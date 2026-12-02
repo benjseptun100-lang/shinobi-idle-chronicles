@@ -57,6 +57,14 @@ import {
 import { ACHIEVEMENTS } from "../lib/achievements.ts";
 import { CODEX_MILESTONES, codexStatus, type CodexContext } from "../lib/codex.ts";
 import {
+  SEASON_LEVELS,
+  SEASON_TRACK,
+  seasonEndsAt,
+  seasonKeyOf,
+  seasonProgressOf,
+  seasonXp,
+} from "../lib/season.ts";
+import {
   guildQuestFor,
   guildQuestProgress,
   rollGuildQuest,
@@ -567,6 +575,8 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
       <AchievementsSection game={game} />
 
       <CodexSection game={game} />
+
+      <SeasonSection game={game} />
     </div>
   );
 }
@@ -926,6 +936,76 @@ function CodexSection({ game }: { game: UseGameProgress }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function SeasonSection({ game }: { game: UseGameProgress }) {
+  const { save, actions } = game;
+  const now = Date.now();
+  const key = seasonKeyOf(now);
+  const xp = seasonXp(save.season, save.quests.counters.exp_cumule);
+  const prog = seasonProgressOf(xp);
+  const daysLeft = Math.max(1, Math.ceil((seasonEndsAt(now) - now) / 86_400_000));
+  const claimedCount = save.season.claimed.length;
+  const pct =
+    prog.level >= SEASON_LEVELS ? 100 : Math.min(100, (prog.current / (prog.needed || 1)) * 100);
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-lg font-semibold">🎫 Passe de saison {key}</h3>
+        <span className="text-xs text-slate-400">
+          Niveau {prog.level}/{SEASON_LEVELS} · {claimedCount} réclamé(s) · {daysLeft} j restants
+        </span>
+      </div>
+      <div className="mt-2">
+        <div className="flex justify-between text-[11px] text-slate-400">
+          <span>XP de saison : {formatNumber(xp)}</span>
+          <span>
+            {formatNumber(prog.current)}/{formatNumber(prog.needed || 1)}
+          </span>
+        </div>
+        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-700">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-sky-500 transition-all duration-500"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-10 gap-1">
+        {SEASON_TRACK.map((r, i) => {
+          const level = i + 1;
+          const reached = level <= prog.level;
+          const claimed = save.season.claimed.includes(level);
+          return (
+            <button
+              key={level}
+              disabled={!reached || claimed}
+              title={`Niv. ${level} : +${r.exp} exp, +${r.ryo} ryō${r.fragments > 0 ? `, +${r.fragments} frag.` : ""}`}
+              onClick={() => {
+                const res = actions.claimSeasonLevelById(level);
+                if (res) {
+                  window.alert(
+                    `Passe de saison niv. ${level} : +${res.exp} exp, +${res.ryo} ryō` +
+                      (res.fragments > 0 ? `, +${res.fragments} fragments` : "") +
+                      "."
+                  );
+                }
+              }}
+              className={
+                "h-7 rounded text-[9px] font-semibold transition-colors " +
+                (claimed
+                  ? "bg-emerald-600/70 text-white"
+                  : reached
+                    ? "bg-cyan-600 text-white hover:bg-cyan-500"
+                    : "bg-slate-800 text-slate-600 cursor-not-allowed")
+              }
+            >
+              {claimed ? "✓" : level}
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }
