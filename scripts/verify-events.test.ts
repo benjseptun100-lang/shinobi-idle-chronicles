@@ -239,6 +239,7 @@ test("succès liés aux événements : déblocage par compteurs", () => {
         miniGames: {},
         guild: null,
         vipActive: false,
+        eventHistory: {},
       },
       createAchievementsState()
     ).unlocked;
@@ -247,6 +248,25 @@ test("succès liés aux événements : déblocage par compteurs", () => {
   assert.ok(!unlockedFor({ ...base, objectifs_evenement: 4 }).includes("event-regular"));
   assert.ok(unlockedFor({ ...base, objectifs_evenement: 5 }).includes("event-regular"));
   assert.ok(unlockedFor({ ...base, convergences: 1 }).includes("convergence"));
+  // succès de collection : un objectif pour chacun des huit événements
+  const collectorFor = (eventHistory: Record<string, number>): string[] =>
+    evaluateAchievements(
+      {
+        player,
+        counters: base,
+        missionsCleared: 0,
+        miniGames: {},
+        guild: null,
+        vipActive: false,
+        eventHistory,
+      },
+      createAchievementsState()
+    ).unlocked;
+  assert.ok(!collectorFor({}).includes("event-collector"));
+  const seven = Object.fromEntries(EVENT_POOL.slice(0, 7).map((e) => [e.id, 2]));
+  assert.ok(!collectorFor(seven).includes("event-collector"));
+  const all = Object.fromEntries(EVENT_POOL.map((e) => [e.id, 1]));
+  assert.ok(collectorFor(all).includes("event-collector"));
   for (const id of ["event-first", "event-regular", "convergence"]) {
     const a = ACHIEVEMENTS.find((x) => x.id === id);
     assert.ok(a, id);

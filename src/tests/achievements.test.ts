@@ -17,6 +17,7 @@ function ctxWith(patch: Partial<AchievementContext> = {}): AchievementContext {
     miniGames: {},
     guild: null,
     vipActive: false,
+    eventHistory: {},
     ...patch,
   };
 }
@@ -59,6 +60,26 @@ describe("succès", () => {
     expect(() => claimAchievement(c, "level-5")).toThrow();
     expect(() => claimAchievement(st, "inconnu")).toThrow();
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("débloque le succès de collection des huit événements", () => {
+    const history = {
+      "evt-brasier": 1,
+      "evt-fortune": 1,
+      "evt-tempete": 1,
+      "evt-festival": 1,
+      "evt-givre": 1,
+      "evt-aube": 1,
+      "evt-ombre": 1,
+      "evt-dragon": 1,
+    };
+    const st = evaluateAchievements(ctxWith({ eventHistory: history }), createAchievementsState());
+    expect(st.unlocked).toContain("event-collector");
+    const partial = { ...history };
+    delete partial["evt-dragon"];
+    expect(
+      evaluateAchievements(ctxWith({ eventHistory: partial }), createAchievementsState()).unlocked
+    ).not.toContain("event-collector");
   });
 
   it("débloque les succès liés aux événements hebdomadaires", () => {

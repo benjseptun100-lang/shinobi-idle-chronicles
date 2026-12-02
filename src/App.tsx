@@ -72,6 +72,20 @@ function GamePage() {
           className="h-40 w-full object-cover sm:h-56"
         />
       </section>
+      {game.convergenceNotice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-4 py-3 text-sm animate-fade-in">
+        <span>
+          🌑 <span className="font-semibold text-fuchsia-300">Convergence du Dernier Jour.</span>{" "}
+          {game.convergenceNotice}
+        </span>
+        <button
+          onClick={() => game.actions.dismissConvergenceNotice()}
+          className="shrink-0 rounded-lg px-2 py-1 text-xs text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
+        >
+          Fermer
+        </button>
+      </div>
+      )}
       {game.idleReport && (game.idleReport.exp > 0 || game.idleReport.ryo > 0) && (
         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm animate-fade-in">
           Bienvenue, {game.save.player.pseudo}. Pendant votre absence, vous avez gagné{" "}

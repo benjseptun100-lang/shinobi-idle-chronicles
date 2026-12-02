@@ -210,6 +210,7 @@ test("partie complète : du niveau 1 au classement mondial", async (t) => {
       miniGames: records,
       guild: { guildId: "feu-cendre", contribution: 50, joinedAt: T0 },
       vipActive: false,
+      eventHistory: {},
     },
     { unlocked: [], claimed: [] }
   );

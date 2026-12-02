@@ -7,6 +7,7 @@
  */
 
 import { NINJAS, type PlayerState } from "./game.ts";
+import { EVENT_POOL } from "./events.ts";
 import type { QuestProgressState } from "./rpg.ts";
 import type { BestScores } from "./mini-games.ts";
 import type { GuildMembership } from "./guilds.ts";
@@ -18,6 +19,8 @@ export interface AchievementContext {
   miniGames: BestScores;
   guild: GuildMembership | null;
   vipActive: boolean;
+  /** Historique des événements : identifiant -> objectifs réclamés. */
+  eventHistory: Record<string, number>;
 }
 
 export interface Achievement {
@@ -158,6 +161,14 @@ export const ACHIEVEMENTS: Achievement[] = [
     description: "Réclamez un objectif pendant la Convergence du Dernier Jour.",
     rewards: { exp: 600, ryo: 600, fragments: 40 },
     done: (ctx) => ctx.counters.convergences >= 1,
+  },
+  {
+    id: "event-collector",
+    icon: "🗺️",
+    label: "Grand tour des lunes",
+    description: "Réclamez un objectif pour chacun des huit événements.",
+    rewards: { exp: 1_000, ryo: 1_000, fragments: 60 },
+    done: (ctx) => EVENT_POOL.every((e) => (ctx.eventHistory[e.id] ?? 0) >= 1),
   },
 ];
 

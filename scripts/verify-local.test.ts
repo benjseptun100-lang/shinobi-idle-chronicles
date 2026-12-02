@@ -1325,6 +1325,7 @@ test("succès : évaluation idempotente et réclamation unique", () => {
     miniGames: {},
     guild: { guildId: "g1", contribution: 0, joinedAt: 0 },
     vipActive: false,
+    eventHistory: {},
   };
   let st = evaluateAchievements(ctx, createAchievementsState());
   const ids = [...st.unlocked];

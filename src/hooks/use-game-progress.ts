@@ -142,6 +142,7 @@ export interface UseGameProgress {
     claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     claimEventQuest: () => { exp: number; ryo: number; fragments: number } | null;
+    dismissConvergenceNotice: () => void;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
     trainTeam: (sessions: number) => boolean;
@@ -186,6 +187,8 @@ export interface UseGameProgress {
   lastEvolution: EvolutionEvent | null;
   /** Gain hors-ligne appliqué au montage, pour le bandeau d'accueil. */
   idleReport: { exp: number; ryo: number; hours: number } | null;
+  /** Annonce de l'ouverture de la Convergence du Dernier Jour, pour la bannière. */
+  convergenceNotice: string | null;
 }
 
 export function useGameProgress(): UseGameProgress {
@@ -194,6 +197,8 @@ export function useGameProgress(): UseGameProgress {
   const [lastMultiPull, setLastMultiPull] = useState<GachaMultiResult | null>(null);
   const [lastEvolution, setLastEvolution] = useState<EvolutionEvent | null>(null);
   const [idleReport, setIdleReport] = useState<UseGameProgress["idleReport"]>(null);
+  const [convergenceNotice, setConvergenceNotice] = useState<string | null>(null);
+  const convergenceOpenRef = useRef(false);
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -221,6 +226,7 @@ export function useGameProgress(): UseGameProgress {
           miniGames: current.miniGames,
           guild: current.guild,
           vipActive: isVipActive(current.vip),
+          eventHistory: current.eventHistory,
         },
         current.achievements
       );
@@ -254,6 +260,7 @@ export function useGameProgress(): UseGameProgress {
             miniGames: current.miniGames,
             guild: current.guild,
             vipActive: isVipActive(current.vip),
+            eventHistory: current.eventHistory,
           },
           current.achievements
         ),
@@ -263,6 +270,21 @@ export function useGameProgress(): UseGameProgress {
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Annonce de l'ouverture de la Convergence du Dernier Jour (bascule pendant la session).
+  useEffect(() => {
+    convergenceOpenRef.current = specialEventActive();
+    const id = setInterval(() => {
+      const open = specialEventActive();
+      if (open && !convergenceOpenRef.current) {
+        setConvergenceNotice(
+          "La Convergence du Dernier Jour s'ouvre : bonus d'événement amplifiés jusqu'à la fin du mois !"
+        );
+      }
+      convergenceOpenRef.current = open;
+    }, 15_000);
+    return () => clearInterval(id);
   }, []);
 
   // Tick : crédite les gains en ligne et met à jour lastSeenAt.
@@ -287,6 +309,7 @@ export function useGameProgress(): UseGameProgress {
             miniGames: s.miniGames,
             guild: s.guild,
             vipActive: isVipActive(s.vip),
+            eventHistory: s.eventHistory,
           },
           s.achievements
         );
@@ -533,6 +556,7 @@ export function useGameProgress(): UseGameProgress {
                 miniGames: s.miniGames,
                 guild: s.guild,
                 vipActive: isVipActive(s.vip),
+                eventHistory: s.eventHistory,
               },
               s.achievements
             );
@@ -547,6 +571,9 @@ export function useGameProgress(): UseGameProgress {
           }
         });
         return rewards;
+      },
+      dismissConvergenceNotice: () => {
+        setConvergenceNotice(null);
       },
       claimGuildBoss: () => {
         let rewards: { exp: number; ryo: number; fragments: number; contribution: number } | null = null;
@@ -934,7 +961,7 @@ export function useGameProgress(): UseGameProgress {
     [effects.questRewardMultiplier]
   );
 
-  return { save, effects, actions, lastPull, lastMultiPull, lastEvolution, idleReport };
+  return { save, effects, actions, lastPull, lastMultiPull, lastEvolution, idleReport, convergenceNotice };
 }
 
 export type { PlayerState, QuestProgressState };
