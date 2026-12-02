@@ -41,6 +41,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
 | `src/lib/save-transfer.ts` | Transfert de sauvegarde : code copiable `SIC1.<base64>.<somme de contrôle>` (FNV-1a), rejet des codes corrompus, blancs de copier-coller tolérés |
+| `src/components/career-stats.tsx` | Statistiques de carrière : rang, compteurs de quêtes, missions, collection et grades 5★, succès, codex, série de connexion, guilde, trésorerie et records des mini-jeux |
 | `src/lib/mini-games.ts` | Règles de scoring pures des six mini-jeux (Réflexe, Sceau, Shuriken, Parade, Pont de corde, Énigme du Sage : 5 questions, banque de 8), bonus de difficulté par niveau, records |
 | `src/lib/dailies.ts` | Quêtes quotidiennes rotatives : 3 quêtes/jour (tirage déterministe par date), progression = delta des compteurs depuis le snapshot de début de jour, réclamation unique par jour |
 | `src/lib/achievements.ts` | Succès : 13 paliers évalués sur le contexte de jeu (niveau, collection, grades/éveils, missions, records, guilde, VIP), débloqués puis réclamés une fois pour leurs récompenses |
@@ -106,4 +107,4 @@ npm run typecheck  # tsc --noEmit
 - Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 6 bâtiments (dont le Sanctuaire, niv. 14 : +15 % de fragments de mission par niveau), 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.
-- Sauvegarde et transfert : progression conservée dans le navigateur, code de transfert exportable/importable (onglet « Sauvegarde »), jeu installable sur l'écran d'accueil et jouable hors-ligne (PWA).
+- Sauvegarde et transfert : progression conservée dans le navigateur, code de transfert exportable/importable (onglet « Sauvegarde »), statistiques de carrière complètes, jeu installable sur l'écran d'accueil et jouable hors-ligne (PWA).
