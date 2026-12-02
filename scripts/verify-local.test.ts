@@ -198,6 +198,22 @@ import {
   createCodexState,
 } from "../src/lib/codex.ts";
 import {
+  SEASON_LAUNCH,
+  SEASON_LENGTH_MS,
+  SEASON_LEVELS,
+  SEASON_TRACK,
+  canClaimSeasonLevel,
+  claimSeasonLevel,
+  createSeasonState,
+  rollSeason,
+  seasonEndsAt,
+  seasonKeyOf,
+  seasonLevelOf,
+  seasonProgressOf,
+  seasonXp,
+  seasonXpForLevel,
+} from "../src/lib/season.ts";
+import {
   POWER_TIERS,
   SAMPLE_LEADERBOARD,
   computePowerScore,
@@ -1686,6 +1702,51 @@ test("sanctuaire : 6e bâtiment (niv. 14), bonus de fragments de missions par ni
   const o = buildingObjective(s, 0, 0);
   assert.equal(o.targetLevel, 1);
   assert.equal(o.cost, 1200);
+});
+
+// --- passe de saison ----------------------------------------------------------
+
+test("passe de saison : rotation 28 jours, XP = delta d'exp, niveaux réclamables une fois", () => {
+  assert.equal(SEASON_LEVELS, 30);
+  assert.equal(SEASON_TRACK.length, 30);
+  assert.equal(SEASON_TRACK[4].fragments, 10); // niveau 5
+  assert.equal(SEASON_TRACK[0].fragments, 0);
+  const t0 = SEASON_LAUNCH + 1000;
+  const t1 = t0 + SEASON_LENGTH_MS; // saison suivante
+  assert.equal(seasonKeyOf(t0), "S0");
+  assert.equal(seasonKeyOf(t1), "S1");
+  assert.equal(seasonEndsAt(t0), SEASON_LAUNCH + SEASON_LENGTH_MS);
+
+  // snapshot + delta d'exp cumulative
+  let st = createSeasonState(t0, 1000);
+  assert.equal(seasonXp(st, 1000), 0);
+  assert.equal(seasonXp(st, 1500), 500);
+  assert.equal(seasonLevelOf(0), 0);
+  assert.equal(seasonLevelOf(seasonXpForLevel(3)), 3);
+  const prog = seasonProgressOf(seasonXpForLevel(3));
+  assert.equal(prog.level, 3);
+  assert.equal(prog.current, 0);
+  assert.ok(prog.needed > 0);
+
+  // réclamation : niveau atteint, une seule fois
+  const cumule = 1000 + seasonXpForLevel(2);
+  assert.ok(canClaimSeasonLevel(st, cumule, 2));
+  assert.ok(!canClaimSeasonLevel(st, cumule, 3));
+  st = claimSeasonLevel(st, cumule, 2);
+  assert.ok(st.claimed.includes(2));
+  assert.ok(!canClaimSeasonLevel(st, cumule, 2)); // déjà réclamé
+  assert.throws(() => claimSeasonLevel(st, cumule, 3)); // pas atteint
+  assert.throws(() => claimSeasonLevel(st, 1000, 0)); // invalide
+  assert.throws(() => claimSeasonLevel(st, 1000, 31)); // hors piste
+
+  // bascule de saison : reset avec nouveau snapshot
+  const next = rollSeason(st, 5000, t1);
+  assert.equal(next.seasonKey, "S1");
+  assert.equal(next.baseExp, 5000);
+  assert.deepEqual(next.claimed, []);
+  assert.equal(seasonXp(next, 5200), 200);
+  // même saison : état inchangé
+  assert.equal(rollSeason(next, 5200, t1 + 1000), next);
 });
 
 // --- démantèlement en fragments ---------------------------------------------
