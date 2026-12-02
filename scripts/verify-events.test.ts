@@ -26,6 +26,8 @@ import {
   upcomingConvergenceWindows,
   upcomingEventWindows,
 } from "../src/lib/events.ts";
+import { eventBackdropDataUri, eventBackdropSvg } from "../src/assets/event-art.ts";
+import { playAchievementSfx, playClaimSfx, setSfxEnabled, sfxEnabled } from "../src/lib/sfx.ts";
 import {
   ACHIEVEMENTS,
   createAchievementsState,
@@ -369,4 +371,36 @@ test("historique des événements : persistance et normalisation", () => {
     W0
   );
   assert.deepEqual(junk.eventHistory, { "evt-dragon": 2 });
+});
+
+test("fonds d'écran d'événement : SVG et data URI", () => {
+  const HEX = /^#[0-9a-f]{6}$/i;
+  // chaque événement du bassin possède une couleur et une icône exploitables
+  for (const e of EVENT_POOL) {
+    assert.ok(HEX.test(e.color), `couleur invalide pour ${e.id}`);
+    assert.ok(e.icon.length >= 1, `icône manquante pour ${e.id}`);
+    const svg = eventBackdropSvg(e.color, e.icon);
+    assert.ok(svg.startsWith("<svg"), "le SVG doit commencer par <svg");
+    assert.ok(svg.includes(e.color), "le SVG doit contenir la couleur");
+    assert.ok(svg.includes(e.icon), "le SVG doit contenir l'icône");
+    assert.ok(!svg.includes("<" + e.icon), "l'icône ne doit pas créer de balise");
+    const uri = eventBackdropDataUri(e.color, e.icon);
+    assert.ok(uri.startsWith("data:image/svg+xml,"), "data URI attendue");
+    assert.ok(decodeURIComponent(uri.slice("data:image/svg+xml,".length)) === svg, "la data URI doit encoder le SVG");
+  }
+  // échappement des caractères XML
+  const escaped = eventBackdropSvg("#123456", "a<b&c>");
+  assert.ok(escaped.includes("a&lt;b&amp;c&gt;"), "échappement XML attendu");
+  assert.ok(!escaped.includes("a<b"), "aucun chevron brut dans le texte");
+});
+
+test("effets sonores : module défensif sans navigateur", () => {
+  assert.equal(sfxEnabled(), true, "le son est actif par défaut");
+  // aucune erreur sous node sans window ni localStorage
+  setSfxEnabled(false);
+  setSfxEnabled(true);
+  playClaimSfx();
+  playAchievementSfx();
+  assert.equal(typeof playClaimSfx, "function");
+  assert.equal(typeof playAchievementSfx, "function");
 });

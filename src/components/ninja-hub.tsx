@@ -55,6 +55,7 @@ import {
   type GuildMembership,
 } from "../lib/guilds.ts";
 import { ACHIEVEMENTS } from "../lib/achievements.ts";
+import { playAchievementSfx, playClaimSfx } from "../lib/sfx.ts";
 import { CODEX_MILESTONES, codexStatus, type CodexContext } from "../lib/codex.ts";
 import {
   guildQuestFor,
@@ -707,6 +708,7 @@ function GuildQuestPanel({
           onClick={() => {
             const r = actions.claimGuildQuest();
             if (r) {
+              playClaimSfx();
               window.alert(
                 `Quête de guilde « ${quest.label} » : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
               );
@@ -768,6 +770,7 @@ function GuildBossPanel({
           onClick={() => {
             const r = actions.claimGuildBoss();
             if (r) {
+              playClaimSfx();
               window.alert(
                 `Boss « ${boss.name} » vaincu : +${r.exp} exp, +${r.ryo} ryō, +${r.fragments} fragments, +${r.contribution} contribution.`
               );
@@ -826,6 +829,7 @@ function AchievementsSection({ game }: { game: UseGameProgress }) {
                   onClick={() => {
                     const r = actions.claimAchievementById(a.id);
                     if (r) {
+                      playAchievementSfx();
                       window.alert(
                         `Succès « ${a.label} » : +${r.exp} exp, +${r.ryo} ryō` +
                           (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +
@@ -906,6 +910,7 @@ function CodexSection({ game }: { game: UseGameProgress }) {
                 onClick={() => {
                   const r = actions.claimCodexById(s.milestone.id);
                   if (r) {
+                    playClaimSfx();
                     window.alert(
                       `Codex « ${s.milestone.label} » : +${r.exp} exp, +${r.ryo} ryō` +
                         (r.fragments > 0 ? `, +${r.fragments} fragments` : "") +

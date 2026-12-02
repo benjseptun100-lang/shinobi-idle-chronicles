@@ -8,6 +8,7 @@ import { useGameProgress } from "./hooks/use-game-progress.ts";
 import CareerStats from "./components/career-stats.tsx";
 import EventsPanel from "./components/events-panel.tsx";
 import { ART } from "./assets/art.ts";
+import { setSfxEnabled, sfxEnabled } from "./lib/sfx.ts";
 import {
   createVipCheckout,
   isVipActive,
@@ -301,6 +302,7 @@ function GamePage() {
 }
 
 export default function App() {
+  const [sfxOn, setSfxOn] = useState(sfxEnabled());
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
@@ -315,7 +317,22 @@ export default function App() {
               Shinobi <span className="text-amber-400">Idle Chronicles</span>
             </span>
           </div>
-          <span className="text-xs text-slate-400">L'Ombre contre le monde shinobi</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-400">L'Ombre contre le monde shinobi</span>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !sfxOn;
+                setSfxEnabled(next);
+                setSfxOn(next);
+              }}
+              className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-slate-300 transition-colors hover:border-amber-500/60 hover:text-amber-300"
+              aria-label={sfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
+              title={sfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
+            >
+              {sfxOn ? "🔊" : "🔇"}
+            </button>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-4">

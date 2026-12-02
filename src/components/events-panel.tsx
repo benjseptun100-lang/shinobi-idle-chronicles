@@ -20,6 +20,8 @@ import {
   upcomingEventWindows,
 } from "../lib/events.ts";
 import { weekKeyOf } from "../lib/guild-quest.ts";
+import { playAchievementSfx, playClaimSfx } from "../lib/sfx.ts";
+import { eventBackdropDataUri } from "../assets/event-art.ts";
 import { ACHIEVEMENTS } from "../lib/achievements.ts";
 import { rankForLevel } from "../lib/rpg.ts";
 
@@ -62,6 +64,7 @@ export default function EventsPanel({ game }: { game: UseGameProgress }) {
   const handleClaimEventQuest = () => {
     const rewards = actions.claimEventQuest();
     if (rewards) {
+      playClaimSfx();
       showToast(
         `Objectif « ${event.name} » accompli : +${formatNumber(rewards.exp)} exp, +${formatNumber(rewards.ryo)} ryō, +${formatNumber(rewards.fragments)} fragments !`
       );
@@ -72,10 +75,10 @@ export default function EventsPanel({ game }: { game: UseGameProgress }) {
     <div className="space-y-4">
       {/* Événement courant */}
       <section
-        className="rounded-2xl border p-4"
+        className="rounded-2xl border bg-cover bg-center p-4"
         style={{
           borderColor: `${event.color}4d`,
-          backgroundImage: `linear-gradient(to bottom right, ${event.color}26, rgba(15, 23, 42, 0.6))`,
+          backgroundImage: `url("${eventBackdropDataUri(event.color, event.icon)}"), linear-gradient(to bottom right, ${event.color}26, rgba(15, 23, 42, 0.6))`,
         }}
       >
         <div className="flex items-baseline justify-between">
@@ -221,6 +224,7 @@ export default function EventsPanel({ game }: { game: UseGameProgress }) {
                     onClick={() => {
                       const r = actions.claimAchievementById(a.id);
                       if (r) {
+                        playAchievementSfx();
                         showToast(
                           `Succès « ${a.label} » : +${formatNumber(r.exp)} exp, +${formatNumber(r.ryo)} ryō` +
                             (r.fragments > 0 ? `, +${formatNumber(r.fragments)} fragments` : "") +
