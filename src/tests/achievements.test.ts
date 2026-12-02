@@ -7,11 +7,12 @@ import {
   evaluateAchievements,
   type AchievementContext,
 } from "../lib/achievements.ts";
+import { createQuestProgress } from "../lib/rpg.ts";
 
 function ctxWith(patch: Partial<AchievementContext> = {}): AchievementContext {
   return {
     player: createDefaultState(0),
-    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 0 },
+    counters: createQuestProgress().counters,
     missionsCleared: 0,
     miniGames: {},
     guild: null,
@@ -35,7 +36,7 @@ describe("succès", () => {
     };
     const ctx = ctxWith({
       player,
-      counters: { exp_cumule: 0, victoires: 0, invocations: 20, mini_jeux: 0 },
+      counters: { ...createQuestProgress().counters, invocations: 20 },
       miniGames: { reflexe: 250 },
       guild: { guildId: "g1", contribution: 0, joinedAt: 0 },
       vipActive: true,
@@ -58,5 +59,19 @@ describe("succès", () => {
     expect(() => claimAchievement(c, "level-5")).toThrow();
     expect(() => claimAchievement(st, "inconnu")).toThrow();
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("débloque les succès liés aux événements hebdomadaires", () => {
+    const base = createQuestProgress().counters;
+    expect(evaluateAchievements(ctxWith({ counters: base }), createAchievementsState()).unlocked).not.toContain("event-first");
+    expect(
+      evaluateAchievements(ctxWith({ counters: { ...base, objectifs_evenement: 1 } }), createAchievementsState()).unlocked
+    ).toContain("event-first");
+    expect(
+      evaluateAchievements(ctxWith({ counters: { ...base, objectifs_evenement: 5 } }), createAchievementsState()).unlocked
+    ).toContain("event-regular");
+    expect(
+      evaluateAchievements(ctxWith({ counters: { ...base, convergences: 1 } }), createAchievementsState()).unlocked
+    ).toContain("convergence");
   });
 });

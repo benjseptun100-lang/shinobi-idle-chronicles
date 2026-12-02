@@ -55,6 +55,11 @@ export default function CareerStats({ game }: { game: UseGameProgress }) {
         <Stat label="Victoires" value={counters.victoires.toLocaleString("fr-FR")} />
         <Stat label="Mini-jeux joués" value={counters.mini_jeux.toLocaleString("fr-FR")} />
         <Stat
+          label="Objectifs d'événement"
+          value={counters.objectifs_evenement.toLocaleString("fr-FR")}
+          hint={counters.convergences > 0 ? `${counters.convergences.toLocaleString("fr-FR")} sous Convergence` : undefined}
+        />
+        <Stat
           label="Missions accomplies"
           value={save.missions.cleared.length}
           hint="rang D à S"

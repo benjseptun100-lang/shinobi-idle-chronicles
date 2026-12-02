@@ -202,6 +202,16 @@ export function activeEventFor(now = Date.now()): WorldEvent {
   };
 }
 
+/**
+ * Millisecondes avant l'ouverture de la fenêtre de Convergence du Dernier
+ * Jour, ou null si la fenêtre est déjà ouverte. Sert à l'annonce en amont.
+ */
+export function msUntilSpecialEventStart(now = Date.now()): number | null {
+  if (specialEventActive(now)) return null;
+  const start = monthEndsAt(now) - SPECIAL_EVENT_LAST_DAYS * 86_400_000;
+  return Math.max(0, start - now);
+}
+
 /** Millisecondes restantes avant la fin de l'événement réellement actif. */
 export function msUntilActiveEventEnd(now = Date.now()): number {
   if (specialEventActive(now)) return Math.max(0, monthEndsAt(now) - now);

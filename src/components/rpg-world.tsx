@@ -22,7 +22,9 @@ import {
   eventObjectiveRewards,
   eventQuestProgress,
   eventRewardBonusPct,
+  FIN_DE_MOIS_EVENT,
   msUntilActiveEventEnd,
+  msUntilSpecialEventStart,
   rollEventQuest,
   specialEventActive,
 } from "../lib/events.ts";
@@ -77,6 +79,11 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const event = activeEventFor(now);
   const eventDaysLeft = Math.max(1, Math.ceil(msUntilActiveEventEnd(now) / 86_400_000));
   const eventFinDeMois = specialEventActive(now);
+  const convergenceInMs = msUntilSpecialEventStart(now);
+  const convergenceDaysLeft =
+    convergenceInMs === null ? null : Math.max(1, Math.ceil(convergenceInMs / 86_400_000));
+  const convergenceAnnounce =
+    !eventFinDeMois && convergenceInMs !== null && convergenceInMs <= 7 * 86_400_000;
   const eventObjRewards = eventObjectiveRewards(event.objective, save.player.level);
   const eventRank = rankForLevel(save.player.level);
   const eventRankPct = eventRewardBonusPct(save.player.level);
@@ -328,6 +335,12 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
             <p className="mt-1 text-[11px] text-slate-500">
               Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} ({eventFinDeMois ? "fin du mois" : "fin de la semaine ISO"}).
             </p>
+            {convergenceAnnounce && convergenceDaysLeft !== null ? (
+              <p className="mt-1 text-[11px] text-fuchsia-300/70">
+                {FIN_DE_MOIS_EVENT.icon} {FIN_DE_MOIS_EVENT.name} : dans {convergenceDaysLeft} jour{convergenceDaysLeft > 1 ? "s" : ""} (à partir du{" "}
+                {new Date(now + (convergenceInMs ?? 0)).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}).
+              </p>
+            ) : null}
             <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-slate-300">Objectif hebdomadaire</span>

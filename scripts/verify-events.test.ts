@@ -18,10 +18,18 @@ import {
   EVENT_POOL,
   msUntilActiveEventEnd,
   msUntilEventEnd,
+  msUntilSpecialEventStart,
   normalizeEventQuest,
   rollEventQuest,
   specialEventActive,
 } from "../src/lib/events.ts";
+import {
+  ACHIEVEMENTS,
+  createAchievementsState,
+  evaluateAchievements,
+} from "../src/lib/achievements.ts";
+import { createQuestProgress, recordQuestEvent } from "../src/lib/rpg.ts";
+import { createDefaultState } from "../src/lib/game.ts";
 import { weekKeyOf } from "../src/lib/guild-quest.ts";
 import { createDefaultSave, deserialize, serialize } from "../src/lib/game-save.ts";
 
@@ -202,4 +210,70 @@ test("convergence de fin de mois : fusion des bonus, objectif préservé", () =>
   const st = createEventQuestState(jan29);
   const done = claimEventQuest(merged, st, merged.objective.amount, jan29);
   assert.equal(done.claimed, true);
+});
+
+test("annonce en amont : ouverture de la fenêtre de Convergence", () => {
+  const jan29 = new Date(2026, 0, 29, 0, 0, 0).getTime();
+  const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+  const jan5 = new Date(2026, 0, 5, 12, 0, 0).getTime();
+  // fenêtre déjà ouverte : aucune annonce
+  assert.equal(msUntilSpecialEventStart(jan29), null);
+  // 12 heures avant l'ouverture (29 janvier à 00:00)
+  assert.equal(msUntilSpecialEventStart(jan28), 43_200_000);
+  // début du mois : ouverture le 29, au-delà de la fenêtre d'annonce de 7 jours
+  assert.equal(msUntilSpecialEventStart(jan5), new Date(2026, 0, 29).getTime() - jan5);
+  assert.ok((msUntilSpecialEventStart(jan5) ?? 0) > 7 * 86_400_000);
+});
+
+test("succès liés aux événements : déblocage par compteurs", () => {
+  const player = createDefaultState(0);
+  const base = createQuestProgress().counters;
+  const unlockedFor = (counters: typeof base): string[] =>
+    evaluateAchievements(
+      {
+        player,
+        counters,
+        missionsCleared: 0,
+        miniGames: {},
+        guild: null,
+        vipActive: false,
+      },
+      createAchievementsState()
+    ).unlocked;
+  assert.ok(!unlockedFor(base).includes("event-first"));
+  assert.ok(unlockedFor({ ...base, objectifs_evenement: 1 }).includes("event-first"));
+  assert.ok(!unlockedFor({ ...base, objectifs_evenement: 4 }).includes("event-regular"));
+  assert.ok(unlockedFor({ ...base, objectifs_evenement: 5 }).includes("event-regular"));
+  assert.ok(unlockedFor({ ...base, convergences: 1 }).includes("convergence"));
+  for (const id of ["event-first", "event-regular", "convergence"]) {
+    const a = ACHIEVEMENTS.find((x) => x.id === id);
+    assert.ok(a, id);
+    assert.ok(a!.rewards.exp > 0 && a!.rewards.ryo > 0 && a!.rewards.fragments > 0, id);
+  }
+});
+
+test("compteurs d'événements : enregistrement et persistance", () => {
+  const quests0 = createQuestProgress();
+  const r1 = recordQuestEvent(quests0, "objectifs_evenement", 1);
+  assert.equal(r1.quests.counters.objectifs_evenement, 1);
+  assert.equal(r1.quests.counters.convergences, 0);
+  const r2 = recordQuestEvent(r1.quests, "convergences", 1);
+  assert.equal(r2.quests.counters.convergences, 1);
+
+  // aller-retour serialize/deserialize
+  const save = createDefaultSave(W0);
+  const withCounters = { ...save, quests: r2.quests };
+  const back = deserialize(serialize(withCounters), W0);
+  assert.equal(back.quests.counters.objectifs_evenement, 1);
+  assert.equal(back.quests.counters.convergences, 1);
+
+  // sauvegarde ancienne sans les nouvelles clés : normalisées à zéro
+  const parsed = JSON.parse(serialize(withCounters)) as {
+    quests: { counters: Record<string, unknown> };
+  };
+  delete parsed.quests.counters.objectifs_evenement;
+  delete parsed.quests.counters.convergences;
+  const migrated = deserialize(JSON.stringify(parsed), W0);
+  assert.equal(migrated.quests.counters.objectifs_evenement, 0);
+  assert.equal(migrated.quests.counters.convergences, 0);
 });

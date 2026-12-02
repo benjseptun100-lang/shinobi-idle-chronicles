@@ -28,7 +28,7 @@ describe("quêtes PNJ avancées", () => {
     const quests = {
       ...createQuestProgress(),
       active: { "q14-voie-kage": 12 },
-      counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 12 },
+      counters: { ...createQuestProgress().counters, mini_jeux: 12 },
     };
     const r = claimQuest(q14, quests, 1);
     expect(r.fragments).toBe(200);

@@ -679,14 +679,28 @@ export interface QuestProgressState {
   /** Quêtes en cours : id -> progression sur l'objectif. */
   active: Record<string, number>;
   /** Compteurs globaux d'objectifs (toujours comptés, même sans quête active). */
-  counters: { exp_cumule: number; victoires: number; invocations: number; mini_jeux: number };
+  counters: {
+    exp_cumule: number;
+    victoires: number;
+    invocations: number;
+    mini_jeux: number;
+    objectifs_evenement: number;
+    convergences: number;
+  };
 }
 
 export function createQuestProgress(): QuestProgressState {
   return {
     completed: [],
     active: {},
-    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 0 },
+    counters: {
+      exp_cumule: 0,
+      victoires: 0,
+      invocations: 0,
+      mini_jeux: 0,
+      objectifs_evenement: 0,
+      convergences: 0,
+    },
   };
 }
 
@@ -732,9 +746,11 @@ export function isQuestComplete(quest: NpcQuest, quests: QuestProgressState): bo
  * Enregistre un événement d'objectif (victoire, invocation, mini-jeu réussi).
  * Retourne la liste des quêtes actives devenues complètes.
  */
+export type QuestCounterKind = keyof QuestProgressState["counters"];
+
 export function recordQuestEvent(
   quests: QuestProgressState,
-  kind: NpcQuest["objective"]["kind"],
+  kind: QuestCounterKind,
   amount = 1
 ): { quests: QuestProgressState; newlyComplete: string[] } {
   const counters = { ...quests.counters, [kind]: (quests.counters[kind] ?? 0) + amount };

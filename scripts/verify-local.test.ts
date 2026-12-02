@@ -388,7 +388,7 @@ test("quêtes avancées q11-q14 : chaînage niv. 24-30, fragments et objets en r
   const quests = {
     ...createQuestProgress(),
     active: { "q14-voie-kage": 12 },
-    counters: { exp_cumule: 0, victoires: 0, invocations: 0, mini_jeux: 12 },
+    counters: { ...createQuestProgress().counters, mini_jeux: 12 },
   };
   const r = claimQuest(q14, quests, 1);
   assert.equal(r.fragments, 200);
@@ -1320,7 +1320,7 @@ test("succès : évaluation idempotente et réclamation unique", () => {
   const base = { ...createDefaultState(0), level: 5, ninjas: ["kaen"], team: ["kaen"], ryo: 10_000 };
   const ctx = {
     player: base,
-    counters: { exp_cumule: 0, victoires: 0, invocations: 20, mini_jeux: 0 },
+    counters: { ...createQuestProgress().counters, invocations: 20 },
     missionsCleared: 0,
     miniGames: {},
     guild: { guildId: "g1", contribution: 0, joinedAt: 0 },

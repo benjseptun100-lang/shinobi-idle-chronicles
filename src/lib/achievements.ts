@@ -135,6 +135,30 @@ export const ACHIEVEMENTS: Achievement[] = [
     rewards: { exp: 0, ryo: 500, fragments: 0 },
     done: (ctx) => ctx.vipActive,
   },
+  {
+    id: "event-first",
+    icon: "🎪",
+    label: "Au rythme du monde",
+    description: "Réclamez la récompense d'un objectif d'événement hebdomadaire.",
+    rewards: { exp: 150, ryo: 150, fragments: 10 },
+    done: (ctx) => ctx.counters.objectifs_evenement >= 1,
+  },
+  {
+    id: "event-regular",
+    icon: "🗓️",
+    label: "Fidèle aux rendez-vous",
+    description: "Réclamez 5 objectifs d'événement hebdomadaires.",
+    rewards: { exp: 400, ryo: 400, fragments: 25 },
+    done: (ctx) => ctx.counters.objectifs_evenement >= 5,
+  },
+  {
+    id: "convergence",
+    icon: "🌑",
+    label: "Sous la Convergence",
+    description: "Réclamez un objectif pendant la Convergence du Dernier Jour.",
+    rewards: { exp: 600, ryo: 600, fragments: 40 },
+    done: (ctx) => ctx.counters.convergences >= 1,
+  },
 ];
 
 export interface AchievementsState {

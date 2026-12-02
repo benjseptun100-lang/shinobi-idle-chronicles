@@ -205,7 +205,7 @@ test("partie complète : du niveau 1 au classement mondial", async (t) => {
   const achievements = ach.evaluateAchievements(
     {
       player,
-      counters: { exp_cumule: 20_000, victoires: 1, invocations: 5, mini_jeux: 6 },
+      counters: { ...rpg.createQuestProgress().counters, exp_cumule: 20_000, victoires: 1, invocations: 5, mini_jeux: 6 },
       missionsCleared: 1,
       miniGames: records,
       guild: { guildId: "feu-cendre", contribution: 50, joinedAt: T0 },

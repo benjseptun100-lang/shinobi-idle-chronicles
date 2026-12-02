@@ -9,6 +9,7 @@ import {
   eventRyoMultiplier,
   eventSsrBonus,
   msUntilEventEnd,
+  msUntilSpecialEventStart,
   specialEventActive,
 } from "../lib/events.ts";
 import { computeIdleGains, createDefaultState, pullGacha } from "../lib/game.ts";
@@ -86,5 +87,14 @@ describe("récompenses d'objectif évolutives et convergence de fin de mois", ()
     expect(merged.id).toBe(weekly.id);
     expect(merged.bonuses.expPct).toBe((weekly.bonuses.expPct ?? 0) + 30);
     expect(merged.bonuses.ssrPct).toBe((weekly.bonuses.ssrPct ?? 0) + 2);
+  });
+});
+
+describe("annonce en amont de la Convergence", () => {
+  it("donne le délai d'ouverture, ou null si déjà active", () => {
+    const jan29 = new Date(2026, 0, 29, 0, 0, 0).getTime();
+    const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+    expect(msUntilSpecialEventStart(jan29)).toBeNull();
+    expect(msUntilSpecialEventStart(jan28)).toBe(43_200_000);
   });
 });

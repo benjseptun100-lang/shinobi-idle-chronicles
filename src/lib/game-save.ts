@@ -74,6 +74,8 @@ export const questProgressSchema = z.object({
     victoires: z.number(),
     invocations: z.number(),
     mini_jeux: z.number(),
+    objectifs_evenement: z.number(),
+    convergences: z.number(),
   }),
 });
 

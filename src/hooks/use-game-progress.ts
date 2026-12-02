@@ -95,6 +95,7 @@ import {
   eventObjectiveRewards,
   eventSsrBonus,
   rollEventQuest,
+  specialEventActive,
 } from "../lib/events.ts";
 import {
   miniGameReward,
@@ -519,8 +520,24 @@ export function useGameProgress(): UseGameProgress {
             const { state: leveled } = gainExp(s.player, objectiveRewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, objectiveRewards.ryo);
             const player = addFragments(withRyo, objectiveRewards.fragments);
+            // Compteurs de succès : objectifs réclamés, et convergences le cas échéant.
+            const withObjective = recordQuestEvent(s.quests, "objectifs_evenement", 1);
+            const quests = specialEventActive(now)
+              ? recordQuestEvent(withObjective.quests, "convergences", 1).quests
+              : withObjective.quests;
+            const achievements = evaluateAchievements(
+              {
+                player,
+                counters: quests.counters,
+                missionsCleared: s.missions.cleared.length,
+                miniGames: s.miniGames,
+                guild: s.guild,
+                vipActive: isVipActive(s.vip),
+              },
+              s.achievements
+            );
             rewards = objectiveRewards;
-            return { ...s, player, eventQuest };
+            return { ...s, player, quests, achievements, eventQuest };
           } catch {
             return s;
           }
