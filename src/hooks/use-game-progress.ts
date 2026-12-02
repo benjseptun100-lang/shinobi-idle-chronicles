@@ -179,6 +179,7 @@ export interface UseGameProgress {
     exportSave: () => string;
     /** Remplace la sauvegarde courante par celle du code ; rejet explicite. */
     importSave: (code: string) => { ok: boolean; error?: string };
+    importSaveText: (json: string) => { ok: boolean; error?: string };
   };
   /** Dernière invocation simple, pour l'animation d'apparition. */
   lastPull: GachaResult | null;
@@ -962,6 +963,20 @@ export function useGameProgress(): UseGameProgress {
         persist(decoded.save);
         setSave(decoded.save);
         return { ok: true };
+      },
+      importSaveText: (json) => {
+        try {
+          const parsed: unknown = JSON.parse(json);
+          if (typeof parsed !== "object" || parsed === null) {
+            return { ok: false, error: "Contenu de sauvegarde illisible." };
+          }
+          const save = deserialize(json);
+          persist(save);
+          setSave(save);
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Contenu de sauvegarde illisible." };
+        }
       },
     }),
     [effects.questRewardMultiplier]

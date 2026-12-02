@@ -23,6 +23,14 @@ import {
   type ThemePref,
 } from "./lib/theme.ts";
 import {
+  decryptSaveText,
+  downloadSaveFile,
+  encryptSaveText,
+  MIN_PASSWORD_LENGTH,
+  readSaveFile,
+} from "./lib/save-file.ts";
+import { serialize } from "./lib/game-save.ts";
+import {
   checkEventReminders,
   notifEnabled,
   notifPermission,
@@ -49,6 +57,11 @@ function GamePage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importDone, setImportDone] = useState(false);
   const [trialEngaged, setTrialEngaged] = useState(false);
+  const [filePassword, setFilePassword] = useState("");
+  const [fileBusy, setFileBusy] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
+  const [fileToImport, setFileToImport] = useState<{ name?: string; text(): Promise<string> } | null>(null);
   const vip = isVipActive(game.save.vip);
 
   // Retour du tunnel de paiement : activation côté client après confirmation
@@ -302,6 +315,102 @@ function GamePage() {
           )}
           {importError && (
             <p className="mt-3 text-sm text-rose-400 animate-fade-in">{importError}</p>
+          )}
+
+          <h3 className="mt-8 text-sm font-semibold uppercase tracking-wide text-slate-400">
+            Fichier de sauvegarde chiffré
+          </h3>
+          <p className="mt-2 text-xs text-slate-500">
+            Exportez votre progression dans un fichier protégé par mot de passe
+            (chiffrement AES-GCM, clé dérivée par PBKDF2). Complément du code de
+            transfert : le fichier se restaure sur n'importe quel appareil.
+          </p>
+          <input
+            type="password"
+            value={filePassword}
+            onChange={(e) => {
+              setFilePassword(e.target.value);
+              setFileError(null);
+              setFileNotice(null);
+            }}
+            placeholder={`Mot de passe (${MIN_PASSWORD_LENGTH} caractères minimum)`}
+            className="mt-3 w-full max-w-xs rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-300 placeholder:text-slate-600"
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              onClick={async () => {
+                setFileBusy(true);
+                setFileError(null);
+                setFileNotice(null);
+                try {
+                  const payload = await encryptSaveText(serialize(game.save), filePassword);
+                  downloadSaveFile(payload);
+                  setFileNotice("Fichier de sauvegarde téléchargé. Conservez-le avec son mot de passe.");
+                } catch (e) {
+                  setFileError(e instanceof Error ? e.message : "Export impossible.");
+                } finally {
+                  setFileBusy(false);
+                }
+              }}
+              disabled={fileBusy || filePassword.length < MIN_PASSWORD_LENGTH}
+              className={
+                "rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400" +
+                (fileBusy || filePassword.length < MIN_PASSWORD_LENGTH ? " opacity-50" : "")
+              }
+            >
+              {fileBusy ? "Chiffrement…" : "Télécharger mon fichier"}
+            </button>
+            <label className="cursor-pointer rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-600">
+              Choisir un fichier…
+              <input
+                type="file"
+                accept=".sic,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  setFileToImport(e.currentTarget.files?.[0] ?? null);
+                  setFileError(null);
+                  setFileNotice(null);
+                }}
+              />
+            </label>
+            {fileToImport !== null && (
+              <span className="text-xs text-slate-400">{fileToImport.name ?? "fichier choisi"}</span>
+            )}
+            <button
+              onClick={async () => {
+                if (fileToImport === null) return;
+                setFileBusy(true);
+                setFileError(null);
+                setFileNotice(null);
+                try {
+                  const payload = await readSaveFile(fileToImport);
+                  const json = await decryptSaveText(payload, filePassword);
+                  const result = game.actions.importSaveText(json);
+                  if (result.ok) {
+                    setFileNotice(`Sauvegarde du fichier restaurée. Bienvenue, ${game.save.player.pseudo}.`);
+                  } else {
+                    setFileError(result.error ?? "Import impossible.");
+                  }
+                } catch (e) {
+                  setFileError(e instanceof Error ? e.message : "Import impossible.");
+                } finally {
+                  setFileBusy(false);
+                }
+              }}
+              disabled={fileBusy || fileToImport === null || filePassword.length < MIN_PASSWORD_LENGTH}
+              className={
+                "rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-500" +
+                (fileBusy || fileToImport === null || filePassword.length < MIN_PASSWORD_LENGTH ? " opacity-50" : "")
+              }
+            >
+              Restaurer ce fichier
+            </button>
+          </div>
+          {fileNotice && (
+            <p className="mt-3 text-sm text-emerald-400 animate-fade-in">{fileNotice}</p>
+          )}
+          {fileError && (
+            <p className="mt-3 text-sm text-rose-400 animate-fade-in">{fileError}</p>
           )}
 
           <h3 className="mt-8 text-sm font-semibold uppercase tracking-wide text-rose-400">

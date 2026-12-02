@@ -22,7 +22,7 @@ const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 // Base64 UTF-8 (sans dépendance d'environnement)
 // ---------------------------------------------------------------------------
 
-function utf8Bytes(text: string): Uint8Array {
+export function utf8Bytes(text: string): Uint8Array {
   if (typeof TextEncoder !== "undefined") {
     return new TextEncoder().encode(text);
   }
@@ -46,7 +46,7 @@ function utf8Bytes(text: string): Uint8Array {
   return new Uint8Array(out);
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
     const b0 = bytes[i];
@@ -60,7 +60,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return out;
 }
 
-function base64ToBytes(text: string): Uint8Array | null {
+export function base64ToBytes(text: string): Uint8Array | null {
   const clean = text.replace(/=+$/, "");
   const bytes: number[] = [];
   let buffer = 0;
@@ -78,7 +78,7 @@ function base64ToBytes(text: string): Uint8Array | null {
   return new Uint8Array(bytes);
 }
 
-function bytesToUtf8(bytes: Uint8Array): string {
+export function bytesToUtf8(bytes: Uint8Array): string {
   if (typeof TextDecoder !== "undefined") {
     return new TextDecoder().decode(bytes);
   }

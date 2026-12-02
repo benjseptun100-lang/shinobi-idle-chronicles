@@ -106,3 +106,46 @@ test("transfert : rejets explicites", async (t) => {
   const notASave = transfer.decodeSave(forged);
   assert.equal(notASave.ok, false, "un JSON étranger doit être refusé même avec une somme valide");
 });
+
+test("fichier chiffré : aller-retour, rejets et téléchargement défensif", async (t) => {
+  let save: typeof import("../src/lib/game-save.ts");
+  let file: typeof import("../src/lib/save-file.ts");
+  try {
+    save = await import("../src/lib/game-save.ts");
+    file = await import("../src/lib/save-file.ts");
+  } catch {
+    t.skip("zod indisponible : fichier chiffré ignoré sans node_modules");
+    return;
+  }
+
+  const s = save.createDefaultSave(1_000);
+  s.player.pseudo = "Ombre";
+  s.player.level = 21;
+  const json = save.serialize(s);
+
+  // aller-retour complet
+  const payload = await file.encryptSaveText(json, "kage-secret");
+  const parts = payload.split(".");
+  assert.equal(parts.length, 4, "quatre segments : magie, sel, iv, chiffre");
+  assert.equal(parts[0], "SICENC1", "magie du format");
+  const decrypted = await file.decryptSaveText(payload, "kage-secret");
+  assert.equal(decrypted, json, "contenu identique après aller-retour");
+  const restored = save.deserialize(decrypted, 2_000);
+  assert.equal(restored.player.pseudo, "Ombre");
+  assert.equal(restored.player.level, 21);
+
+  // mot de passe erroné : rejet explicite
+  await assert.rejects(file.decryptSaveText(payload, "autre-mot-de-passe"), /incorrect|corrompu/);
+
+  // mot de passe trop court : refus à l'export
+  await assert.rejects(file.encryptSaveText(json, "abc"), /au moins 4/);
+
+  // format altéré : rejets explicites
+  await assert.rejects(file.decryptSaveText("SICENC1.x", "kage-secret"), /illisible/);
+  await assert.rejects(file.decryptSaveText("XXX1.a.b.c", "kage-secret"), /illisible/);
+  await assert.rejects(file.decryptSaveText("", "kage-secret"), /illisible/);
+
+  // nom de fichier et téléchargement : no-op sans navigateur, sans erreur
+  assert.ok(file.saveFileName(new Date(2026, 11, 2)).startsWith("shinobi-sauvegarde-2026-12-02"));
+  file.downloadSaveFile(payload);
+});

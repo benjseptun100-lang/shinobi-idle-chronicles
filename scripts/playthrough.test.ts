@@ -266,3 +266,52 @@ test("partie complète : du niveau 1 au classement mondial", async (t) => {
   const corrupted = xfer.decodeSave(code.slice(0, -2) + "zz", T0);
   assert.equal(corrupted.ok, false, "code altéré rejeté");
 });
+
+test("résolution automatique : victoire déterministe et rapport détaillé", async (t) => {
+  let game: typeof import("../src/lib/game.ts");
+  let rpg: typeof import("../src/lib/rpg.ts");
+  let combat: typeof import("../src/lib/combat.ts");
+  let prog: typeof import("../src/lib/ninja-progression.ts");
+  try {
+    game = await import("../src/lib/game.ts");
+    rpg = await import("../src/lib/rpg.ts");
+    combat = await import("../src/lib/combat.ts");
+    prog = await import("../src/lib/ninja-progression.ts");
+  } catch {
+    t.skip("zod indisponible : résolution automatique ignorée sans node_modules");
+    return;
+  }
+
+  const rng = mulberry32(20261202);
+  const T0 = 1_800_000_000_000;
+  const player = game.createDefaultState(T0);
+  player.team = ["kaen"];
+  const lead = game.findNinja("kaen");
+  const stats = rpg.computeStats(player, rpg.emptyEquipped(), {});
+  const mission = combat.MISSIONS[0];
+
+  const battle = combat.createCombat({
+    mission,
+    playerLevel: player.level,
+    stats,
+    lead: lead ? { name: lead.name, element: lead.element, jutsu: lead.jutsu } : null,
+    teamSize: 1,
+    synergy: prog.teamSynergy(player.team, game.NINJAS),
+  });
+
+  const report = combat.autoResolveCombat(battle, rng);
+  assert.equal(report.state.status, "victory", "la politique automatique remporte la mission rang D");
+  assert.equal(report.state.enemy.hp, 0, "ennemi à terre");
+  assert.ok(report.turns > 0 && report.turns < 200, "nombre de tours raisonnable");
+  assert.equal(report.actions.length > 0, true, "chronologie des actions fournie");
+  assert.ok(report.playerDamage >= report.state.enemy.hpMax - 1, "dégâts infligés cohérents avec les PV ennemis");
+  assert.ok(report.enemyDamage <= report.state.player.hpMax, "dégâts subis bornés par les PV du joueur");
+  assert.ok(report.jutsuCount <= report.actions.length, "au plus un jutsu par tour");
+  // reproductibilité : même graine, même rapport
+  const again = combat.autoResolveCombat(battle, mulberry32(20261202));
+  assert.equal(again.turns, report.turns, "résolution déterministe à graine égale");
+  assert.deepEqual(again.actions, report.actions, "mêmes actions à graine égale");
+  // garde-fou : un combat terminé n'est pas rejoué
+  const done = combat.autoResolveCombat(report.state, rng);
+  assert.equal(done.turns, report.turns, "un combat terminé n'enchaîne pas de tours supplémentaires");
+});

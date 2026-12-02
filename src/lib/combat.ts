@@ -531,3 +531,62 @@ export function missionRewards(
     firstClear,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Résolution automatique (mode vitesse)
+// ---------------------------------------------------------------------------
+
+/** Rapport de résolution automatique d'un combat entier. */
+export interface AutoReport {
+  /** État final du combat (victoire ou défaite). */
+  state: CombatState;
+  /** Tours joués. */
+  turns: number;
+  /** Dégâts totaux infligés à l'ennemi. */
+  playerDamage: number;
+  /** Dégâts totaux subis par le joueur. */
+  enemyDamage: number;
+  /** Nombre de jutsu employés. */
+  jutsuCount: number;
+  /** Chronologie des actions choisies, tour par tour. */
+  actions: CombatAction[];
+}
+
+/**
+ * Politique de combat automatique : soin quand la situation est critique,
+ * assaut de groupe dès le premier tour si des partenaires sont présents,
+ * jutsu dès que le chakra le permet, concentration pour recharger, attaque
+ * sinon. Déterministe si `rng` est fourni.
+ */
+function autoActionFor(s: CombatState): CombatAction {
+  const hpPct = s.player.hp / s.player.hpMax;
+  if (hpPct <= 0.35 && s.healUses > 0) return "soin";
+  if (!s.assaultUsed && s.teamSize >= 2 && s.turn === 0) return "assaut";
+  if (s.player.jutsu !== null && s.player.chakra >= s.player.jutsu.chakraCost) return "jutsu";
+  if (s.player.jutsu !== null && s.player.chakra < s.player.jutsu.chakraCost) return "concentration";
+  return "attaque";
+}
+
+/**
+ * Résout un combat entier sans intervention du joueur et produit un rapport
+ * détaillé. Garde-fou : 200 tours au maximum. Déterministe si `rng` est fourni.
+ */
+export function autoResolveCombat(combat: CombatState, rng: () => number = Math.random): AutoReport {
+  let s = combat;
+  let playerDamage = 0;
+  let enemyDamage = 0;
+  let jutsuCount = 0;
+  const actions: CombatAction[] = [];
+  let safety = 0;
+  while (s.status === "active" && safety < 200) {
+    const action = autoActionFor(s);
+    const r = resolveTurn(s, action, rng);
+    s = r.state;
+    playerDamage += r.playerDamage;
+    enemyDamage += r.enemyDamage;
+    if (r.jutsuUsed) jutsuCount += 1;
+    actions.push(action);
+    safety += 1;
+  }
+  return { state: s, turns: s.turn, playerDamage, enemyDamage, jutsuCount, actions };
+}

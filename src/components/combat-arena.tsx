@@ -12,6 +12,7 @@ import { computeStats, type Stats } from "../lib/rpg.ts";
 import { teamSynergy } from "../lib/ninja-progression.ts";
 import {
   affinityLabel,
+  autoResolveCombat,
   createCombat,
   ELEMENT_INFO,
   findMission,
@@ -19,6 +20,7 @@ import {
   missionRewards,
   RANK_INFO,
   resolveTurn,
+  type AutoReport,
   type CombatAction,
   type CombatState,
   type Mission,
@@ -49,6 +51,8 @@ export default function CombatArena({
   const [rewards, setRewards] = useState<MissionRewards | null>(null);
   const [shake, setShake] = useState(0);
   const [confirmPrestige, setConfirmPrestige] = useState(false);
+  const [autoMode, setAutoMode] = useState(false);
+  const [autoReport, setAutoReport] = useState<AutoReport | null>(null);
 
   const stats: Stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels, save.prestige.seals);
   const lead = save.player.team.length > 0 ? findNinja(save.player.team[0]) : undefined;
@@ -57,26 +61,36 @@ export default function CombatArena({
   const startMission = (mission: Mission) => {
     setRewards(null);
     onTrialEngaged?.(mission.id.startsWith("t"));
-    setCombat(
-      createCombat({
-        mission,
-        playerLevel: save.player.level,
-        stats,
-        teamSize: save.player.team.length,
-        synergy,
-        lead: lead
-          ? {
-              name: lead.name,
-              element: lead.element,
-              jutsu: {
-                name: lead.jutsu.name,
-                multiplier: lead.jutsu.multiplier,
-                chakraCost: lead.jutsu.chakraCost,
-              },
-            }
-          : null,
-      })
-    );
+    const initial = createCombat({
+      mission,
+      playerLevel: save.player.level,
+      stats,
+      teamSize: save.player.team.length,
+      synergy,
+      lead: lead
+        ? {
+            name: lead.name,
+            element: lead.element,
+            jutsu: {
+              name: lead.jutsu.name,
+              multiplier: lead.jutsu.multiplier,
+              chakraCost: lead.jutsu.chakraCost,
+            },
+          }
+        : null,
+    });
+    if (autoMode) {
+      // Mode vitesse : le combat entier est résolu d'un coup, rapport détaillé.
+      const report = autoResolveCombat(initial);
+      setAutoReport(report);
+      setCombat(report.state);
+      if (report.state.status === "victory") {
+        setRewards(actions.completeMission(report.state.missionId));
+      }
+    } else {
+      setAutoReport(null);
+      setCombat(initial);
+    }
   };
 
   const act = (action: CombatAction) => {
@@ -323,6 +337,23 @@ export default function CombatArena({
             </div>
           </div>
         )}
+        {autoReport !== null && (
+          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3 text-xs text-slate-300">
+            <p className="font-semibold text-slate-200">Rapport de résolution automatique</p>
+            <p className="mt-1">
+              {autoReport.turns} tour(s) · {formatNumber(autoReport.playerDamage)} dégâts infligés ·
+              {formatNumber(autoReport.enemyDamage)} dégâts subis · {autoReport.jutsuCount} jutsu
+            </p>
+            <p className="mt-1 flex flex-wrap gap-1">
+              {autoReport.actions.map((a, i) => (
+                <span key={i} className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] text-slate-400">
+                  {a}
+                </span>
+              ))}
+            </p>
+          </div>
+        )}
+
         {combat.status === "defeat" && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 animate-pop">
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -385,6 +416,27 @@ export default function CombatArena({
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
         <h2 className="text-lg font-semibold">Tour des Missions</h2>
+        <div className="mt-3 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setAutoMode((v) => !v)}
+            className={
+              "rounded-lg px-4 py-2 text-sm font-semibold transition-colors " +
+              (autoMode
+                ? "bg-amber-500 text-slate-950 hover:bg-amber-400"
+                : "bg-slate-700 text-slate-200 hover:bg-slate-600")
+            }
+            aria-pressed={autoMode}
+            title="Les combats sont résolus d'un coup, avec un rapport détaillé"
+          >
+            ⚡ Résolution automatique : {autoMode ? "activée" : "désactivée"}
+          </button>
+          <span className="text-xs text-slate-500">
+            {autoMode
+              ? "Chaque mission lancée est jouée d'un coup par la tacticienne de l'ombre."
+              : "Activez pour enchaîner les missions sans jouer chaque tour."}
+          </span>
+        </div>
         <p className="mt-1 text-xs text-slate-400">
           Chaque mission se joue en tours : attaquez, utilisez le jutsu de votre ninja
           de tête (consomme du chakra), concentrez-vous pour régénérer du chakra et
