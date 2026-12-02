@@ -8,6 +8,7 @@
  */
 
 import { expForLevel, findNinja, type PlayerState } from "./game.ts";
+import type { Chronicle, ChronicleKind } from "./chronicle.ts";
 import {
   awakeningsOf,
   effectiveNinja,
@@ -47,8 +48,16 @@ export interface PlayerTitle {
   label: string;
   /** Niveau du joueur requis. */
   minLevel: number;
-  /** Exploit requis en plus du niveau (succès débloqué, palier codex réclamé, guilde rejointe). */
-  requires?: { achievementId?: string; codexId?: string; inGuild?: boolean };
+  /** Exploit requis en plus du niveau (succès, codex, guilde, chronique). */
+  requires?: {
+    achievementId?: string;
+    codexId?: string;
+    inGuild?: boolean;
+    /** Exploit de chronique : entrées visées et seuil. */
+    chronicle?: { kinds?: ChronicleKind[]; count: number; everyKind?: boolean };
+  };
+  /** Condition affichée quand le titre est verrouillé. */
+  hint?: string;
 }
 
 export const TITLES: PlayerTitle[] = [
@@ -62,6 +71,49 @@ export const TITLES: PlayerTitle[] = [
   { id: "collectionneur", label: "Collectionneur Émérite", minLevel: 1, requires: { codexId: "c-8" } },
   { id: "lame-eternelle", label: "Lame Éternelle", minLevel: 1, requires: { achievementId: "star-5" } },
   { id: "legende-village", label: "Légende du Village", minLevel: 1, requires: { codexId: "c-16" } },
+  // Titres narratifs : débloqués par le journal de bord de campagne.
+  {
+    id: "premiere-encre",
+    label: "Première Encre",
+    minLevel: 1,
+    requires: { chronicle: { count: 1 } },
+    hint: "1 entrée de chronique",
+  },
+  {
+    id: "lame-du-village",
+    label: "Lame du Village",
+    minLevel: 1,
+    requires: { chronicle: { kinds: ["victoire"], count: 5 } },
+    hint: "5 victoires chroniquées",
+  },
+  {
+    id: "eveil-du-sage",
+    label: "Éveil du Sage",
+    minLevel: 1,
+    requires: { chronicle: { kinds: ["eveil"], count: 1 } },
+    hint: "1 éveil du Kage chroniqué",
+  },
+  {
+    id: "enfant-de-la-lune",
+    label: "Enfant de la Lune",
+    minLevel: 1,
+    requires: { chronicle: { kinds: ["convergence"], count: 1 } },
+    hint: "1 Convergence vécue",
+  },
+  {
+    id: "chroniqueur",
+    label: "Chroniqueur du Village",
+    minLevel: 1,
+    requires: { chronicle: { count: 15 } },
+    hint: "15 entrées de chronique",
+  },
+  {
+    id: "legende-vivante",
+    label: "Légende Vivante",
+    minLevel: 1,
+    requires: { chronicle: { count: 1, everyKind: true } },
+    hint: "les 4 types d'exploits chroniqués",
+  },
 ];
 
 export function findTitle(id: string): PlayerTitle | undefined {
@@ -80,6 +132,8 @@ export interface TitleContext {
   codexClaimed: string[];
   /** Vrai si le joueur a rejoint une guilde. */
   inGuild: boolean;
+  /** Journal de bord de campagne (titres narratifs). */
+  chronicle: Chronicle;
 }
 
 /** Vrai si le titre est débloqué (niveau + exploit éventuel). */
@@ -90,6 +144,15 @@ export function titleUnlocked(t: PlayerTitle, level: number, ctx: TitleContext):
   if (r.achievementId && !ctx.achievements.includes(r.achievementId)) return false;
   if (r.codexId && !ctx.codexClaimed.includes(r.codexId)) return false;
   if (r.inGuild && !ctx.inGuild) return false;
+  if (r.chronicle) {
+    const c = ctx.chronicle;
+    if (r.chronicle.everyKind) {
+      const kinds: ChronicleKind[] = ["victoire", "eveil", "evenement", "convergence"];
+      if (!kinds.every((k) => c.some((e) => e.kind === k))) return false;
+    }
+    const relevant = r.chronicle.kinds ? c.filter((e) => r.chronicle.kinds?.includes(e.kind)) : c;
+    if (relevant.length < r.chronicle.count) return false;
+  }
   return true;
 }
 

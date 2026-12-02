@@ -15,7 +15,6 @@ import {
   autoResolveCombat,
   createCombat,
   ELEMENT_INFO,
-  findMission,
   MISSIONS,
   missionRewards,
   RANK_INFO,
@@ -40,6 +39,7 @@ import {
   craftStatBonusPct,
   craftedOf,
 } from "../lib/seal-craft.ts";
+import { STORY_BOSSES, bossAvailability, bossMission, findMissionOrBoss } from "../lib/story-bosses.ts";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
@@ -119,7 +119,7 @@ export default function CombatArena({
 
   // ---------------------------------------------------------------- Écran de combat
   if (combat) {
-    const mission = findMission(combat.missionId);
+    const mission = findMissionOrBoss(combat.missionId);
     const rank = RANK_INFO[mission.rank];
     const playerAffinity = affinityLabel(combat.player.element, combat.enemy.element);
     const enemyAffinity = affinityLabel(combat.enemy.element, combat.player.element);
@@ -523,6 +523,76 @@ export default function CombatArena({
           );
         })}
       </ul>
+
+      {/* Boss de chapitres */}
+      <section className="rounded-2xl border border-sky-500/30 bg-slate-900/60 p-4">
+        <h3 className="flex items-center gap-2 text-lg font-semibold text-sky-300">
+          <span aria-hidden="true">🐉</span> Boss de chapitres
+        </h3>
+        <p className="mt-1 text-xs text-slate-400">
+          Chaque chapitre du scénario (onglet Village) garde son gardien : terminez les trois
+          quêtes d'un chapitre pour l'affronter. Un boss ne tombe qu'une seule fois, et sa
+          victoire s'inscrit dans le journal de bord.
+        </p>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          {STORY_BOSSES.map((b) => {
+            const av = bossAvailability(b, save.story, save.player.level);
+            const rank = RANK_INFO[b.rank];
+            return (
+              <li key={b.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-2 font-semibold">
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
+                        style={{ background: rank.color }}
+                      >
+                        {rank.label}
+                      </span>
+                      {b.name}
+                      {av.status === "defeated" && (
+                        <span className="text-[10px] font-medium text-emerald-400">✓ terrassé</span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">{b.description}</p>
+                  </div>
+                  <span
+                    className="shrink-0 text-2xl"
+                    style={{ color: ELEMENT_INFO[b.enemy.element].color }}
+                    aria-hidden="true"
+                  >
+                    {b.enemy.glyph}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  {b.enemy.name} · {b.enemy.element} · récompenses : +{formatNumber(b.rewards.exp)} exp,
+                  {" "}+{formatNumber(b.rewards.ryo)} ryō, +{b.rewards.fragments} fragments
+                </p>
+                {av.status === "available" ? (
+                  <button
+                    onClick={() => startMission(bossMission(b))}
+                    className="mt-3 w-full rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+                  >
+                    Défier le boss
+                  </button>
+                ) : av.status === "defeated" ? (
+                  <p className="mt-3 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                    Gardien vaincu : sa garde est brisée pour toujours.
+                  </p>
+                ) : av.status === "locked-chapter" ? (
+                  <p className="mt-3 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-400">
+                    🔒 Terminez les trois quêtes du chapitre (onglet Village).
+                  </p>
+                ) : (
+                  <p className="mt-3 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-400">
+                    🔒 Niveau {b.unlockLevel} requis.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       {/* Éveil du Kage (prestige) */}
       <section className="rounded-2xl border border-amber-500/30 bg-slate-900/60 p-4">

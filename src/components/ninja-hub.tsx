@@ -14,7 +14,7 @@ import {
   type Ninja,
   type PullOutcome,
 } from "../lib/game.ts";
-import { EQUIPMENT, findTitle } from "../lib/rpg.ts";
+import { EQUIPMENT, TITLES, findTitle, titleUnlocked } from "../lib/rpg.ts";
 import { isVipActive } from "../lib/payments.ts";
 import { CHRONICLE_KIND_INFO } from "../lib/chronicle.ts";
 import MiniGames from "./mini-games.tsx";
@@ -195,6 +195,15 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
   const title = save.profile.titleId ? findTitle(save.profile.titleId) : null;
   const synergy = teamSynergy(save.player.team, NINJAS);
   const featured = featuredSSR();
+  const chronicleTitles = TITLES.filter((t) => t.requires?.chronicle);
+  const chronicleTitlesUnlocked = chronicleTitles.filter((t) =>
+    titleUnlocked(t, save.player.level, {
+      achievements: [],
+      codexClaimed: [],
+      inGuild: false,
+      chronicle: save.chronicle,
+    })
+  ).length;
 
   return (
     <div className="space-y-4">
@@ -258,6 +267,8 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
         <h2 className="text-lg font-semibold">Journal de bord</h2>
         <p className="mt-1 text-xs text-slate-400">
           La chronique de votre campagne : victoires marquantes, éveils du Kage et événements vécus.
+          Titres de chronique débloqués : {chronicleTitlesUnlocked}/{chronicleTitles.length} (à
+          arborer dans l'onglet Classement).
         </p>
         {save.chronicle.length === 0 ? (
           <p className="mt-3 rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-500">

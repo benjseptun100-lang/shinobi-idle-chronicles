@@ -234,6 +234,12 @@ describe("inventaire et personnalisation", () => {
       "collectionneur",
       "lame-eternelle",
       "legende-village",
+      "premiere-encre",
+      "lame-du-village",
+      "eveil-du-sage",
+      "enfant-de-la-lune",
+      "chroniqueur",
+      "legende-vivante",
     ]);
     expect(unlockedTitles(40).length).toBe(TITLES.length);
   });

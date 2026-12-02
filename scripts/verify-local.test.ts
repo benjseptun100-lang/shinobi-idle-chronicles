@@ -1168,7 +1168,8 @@ test("échoppe : achat et équipement sur les quatre emplacements", () => {
 });
 
 test("titres : déverrouillage par niveau et sélection cohérente", () => {
-  assert.equal(TITLES.length, 10);
+  // 16 titres : 6 par niveau, 4 par exploit, 6 narratifs par chronique.
+  assert.equal(TITLES.length, 16);
   const atLevel1 = unlockedTitles(1).map((t) => t.id);
   assert.deepEqual(atLevel1, [
     "aspirant",
@@ -1176,14 +1177,20 @@ test("titres : déverrouillage par niveau et sélection cohérente", () => {
     "collectionneur",
     "lame-eternelle",
     "legende-village",
+    "premiere-encre",
+    "lame-du-village",
+    "eveil-du-sage",
+    "enfant-de-la-lune",
+    "chroniqueur",
+    "legende-vivante",
   ]);
   const atLevel40 = unlockedTitles(40).map((t) => t.id);
-  assert.equal(atLevel40.length, 10);
+  assert.equal(atLevel40.length, 16);
   assert.ok(atLevel40.includes("foudre-kage"));
 });
 
 test("titres à exploits : débloqués par succès, codex ou guilde, pas seulement par niveau", () => {
-  const empty: TitleContext = { achievements: [], codexClaimed: [], inGuild: false };
+  const empty: TitleContext = { achievements: [], codexClaimed: [], inGuild: false, chronicle: [] };
   const champion = TITLES.find((t) => t.id === "champion-guilde")!;
   const collector = TITLES.find((t) => t.id === "collectionneur")!;
   const lame = TITLES.find((t) => t.id === "lame-eternelle")!;
@@ -1200,6 +1207,7 @@ test("titres à exploits : débloqués par succès, codex ou guilde, pas seuleme
     achievements: ["star-5"],
     codexClaimed: ["c-8", "c-16"],
     inGuild: true,
+    chronicle: [],
   };
   assert.ok(titleUnlocked(champion, 1, full));
   assert.ok(titleUnlocked(collector, 1, full));

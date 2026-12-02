@@ -197,6 +197,7 @@ export const boostersSchema = z.object({
 export const storyStateSchema = z.object({
   claimed: z.array(z.string()),
   active: z.record(z.string(), z.number()),
+  bossesDefeated: z.array(z.string()),
 });
 
 /** Artisanat de sceaux : sceaux gravés par type. */

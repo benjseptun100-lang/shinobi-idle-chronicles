@@ -232,10 +232,17 @@ export interface StoryState {
   claimed: string[];
   /** Quête active : identifiant -> valeur du compteur au démarrage. */
   active: Record<string, number>;
+  /** Boss de fin de chapitre vaincus (identifiants des boss). */
+  bossesDefeated: string[];
 }
 
 export function createStoryState(): StoryState {
-  return { claimed: [], active: {} };
+  return { claimed: [], active: {}, bossesDefeated: [] };
+}
+
+/** Un chapitre est terminé lorsque toutes ses quêtes sont revendiquées. */
+export function isStoryChapterComplete(chapter: StoryChapter, state: StoryState): boolean {
+  return chapter.quests.every((q) => state.claimed.includes(q.id));
 }
 
 export type StoryAvailability =
@@ -355,5 +362,8 @@ export function normalizeStoryState(raw: unknown): StoryState {
       }
     }
   }
-  return { claimed: [...new Set(claimed)], active };
+  const bossesDefeated: string[] = Array.isArray(r.bossesDefeated)
+    ? [...new Set(r.bossesDefeated.filter((id): id is string => typeof id === "string"))]
+    : [];
+  return { claimed: [...new Set(claimed)], active, bossesDefeated };
 }

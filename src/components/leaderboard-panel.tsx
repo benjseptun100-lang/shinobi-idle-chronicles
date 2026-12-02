@@ -201,9 +201,14 @@ export default function LeaderboardPanel({ game }: { game: UseGameProgress }) {
                 achievements: save.achievements.unlocked,
                 codexClaimed: save.codex.claimed,
                 inGuild: save.guild !== null,
+                chronicle: save.chronicle,
               });
               const active = save.profile.titleId === t.id;
-              const hint = t.minLevel > 1 ? ` (niv. ${t.minLevel})` : " (exploit requis)";
+              const hint = t.hint
+                ? ` ${t.hint}`
+                : t.minLevel > 1
+                  ? ` (niv. ${t.minLevel})`
+                  : " (exploit requis)";
               return (
                 <button
                   key={t.id}

@@ -74,6 +74,7 @@ import {
   findCraftSeal,
 } from "../lib/seal-craft.ts";
 import { pushChronicle } from "../lib/chronicle.ts";
+import { bossAvailability, chapterOfBoss, findStoryBoss } from "../lib/story-bosses.ts";
 import { exchangeFragments as runExchange, type ExchangeOfferId } from "../lib/fragment-exchange.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import { canPrestige, prestigeExpBonusPct, sealsForPrestige } from "../lib/prestige.ts";
@@ -979,8 +980,58 @@ export function useGameProgress(): UseGameProgress {
         let rewards: MissionRewards | null = null;
         setSave((s) => {
           try {
-            const mission = findMission(missionId);
             const now = Date.now();
+            // Boss de fin de chapitre : combat jouable, vaincu une seule fois.
+            const boss = findStoryBoss(missionId);
+            if (boss) {
+              if (bossAvailability(boss, s.story, s.player.level).status !== "available") return s;
+              rewards = { ...boss.rewards, firstClear: true };
+              const boosted = s.boosters.expEndsAt !== null && s.boosters.expEndsAt > now;
+              const { state: bossPlayer } = gainExp(
+                s.player,
+                Math.floor(boss.rewards.exp * (boosted ? 2 : 1)),
+                expBonusPct(s)
+              );
+              const bossWithRyo = addRyo(bossPlayer, Math.floor(boss.rewards.ryo * craftRyoMultiplier(s.craft)));
+              const bossWithFragments = addFragments(
+                bossWithRyo,
+                Math.floor(boss.rewards.fragments * effects.missionFragmentsMultiplier * craftFragmentsMultiplier(s.craft))
+              );
+              const { quests } = recordQuestEvent(s.quests, "victoires", 1);
+              const guild: GuildMembership | null = s.guild
+                ? addContribution(s.guild, CONTRIBUTION_PER_QUEST)
+                : null;
+              const leadId = bossWithFragments.team[0];
+              const bossWithAffinity = leadId
+                ? addAffinityPoints(bossWithFragments, leadId, AFFINITY_PER_MISSION * 2)
+                : bossWithFragments;
+              let bossWithNinjaExp = bossWithAffinity;
+              for (const id of bossWithNinjaExp.team) {
+                bossWithNinjaExp = gainNinjaExp(bossWithNinjaExp, id, NINJA_EXP_PER_MISSION * 2).state;
+              }
+              const guildBoss = s.guild
+                ? damageGuildBoss(s.guildBoss, bossDamagePerVictory(bossWithNinjaExp))
+                : s.guildBoss;
+              const chapter = chapterOfBoss(boss);
+              const chronicle = pushChronicle(s.chronicle, {
+                at: now,
+                kind: "victoire",
+                text: `Boss terrassé : ${boss.name} (${chapter.title}).`,
+              });
+              return {
+                ...s,
+                player: bossWithNinjaExp,
+                quests,
+                guild,
+                guildBoss,
+                chronicle,
+                story: {
+                  ...s.story,
+                  bossesDefeated: [...s.story.bossesDefeated, boss.id],
+                },
+              };
+            }
+            const mission = findMission(missionId);
             const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, activeEventFor().bonuses);
             rewards = r;
             // Ferveur du dojo : expérience des missions doublée pendant le booster.
