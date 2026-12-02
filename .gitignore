@@ -1,8 +1,2 @@
-node_modules/
-dist/
-.env
-.env.*
-!.env.example
-*.local
-.DS_Store
 public/art/
+public/icons/

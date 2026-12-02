@@ -36,6 +36,7 @@ const MODULES = [
   "../src/lib/balance.ts",
   "../src/lib/balance-config.ts",
   "../src/hooks/use-game-progress.ts",
+  "../src/main.tsx",
   "../api/checkout.ts",
   "../api/guilds.ts",
   "../api/leaderboard.ts",

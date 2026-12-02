@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "predev": "node scripts/build-art.mjs",
+    "predev": "node scripts/build-art.mjs && node scripts/generate-icons.mjs",
     "build": "vite build",
-    "prebuild": "node scripts/build-art.mjs",
+    "prebuild": "node scripts/build-art.mjs && node scripts/generate-icons.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

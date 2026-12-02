@@ -33,6 +33,13 @@ Architecture : SPA côté client (Vite + React) et quatre fonctions
 serverless Vercel dans `api/` (`checkout`, `webhook`, `guilds`,
 `leaderboard`). Les URL `/api/*` restent inchangées.
 
+PWA : le jeu est installable sur mobile (manifeste
+`public/manifest.webmanifest`, service worker `public/sw.js`). Les icônes
+sont générées par le code au prébuild (`scripts/generate-icons.mjs`,
+aucune image versionnée) ; le service worker met en cache la page et les
+ressources statiques pour un jeu hors-ligne, mais jamais l'API `/api/*`.
+La couche est vérifiée par `scripts/verify-pwa.test.ts`.
+
 Contraintes de déploiement Vercel vérifiées en production :
 
 - Le `package.json` DOIT déclarer `"type": "module"` : sans ce champ, même
