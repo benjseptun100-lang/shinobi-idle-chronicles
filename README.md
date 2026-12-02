@@ -7,7 +7,8 @@ même hors-ligne (gains idle plafonnés à 8 heures).
 ## Stack technique
 
 - **React 19** avec Vite (SPA côté client, montage `src/main.tsx` -> `src/App.tsx`)
-- **Fonctions serverless Vercel** (`api/*.ts`) : endpoints `/api/*` (web Request/Response)
+- **Fonctions serverless Vercel** (`api/*.ts`) : endpoints `/api/*` en style classique `(req, res)`, autonomes (logique intégrée, aucun import relatif au runtime)
+- **PWA** : manifeste `public/manifest.webmanifest`, service worker `public/sw.js` (jeu installable et jouable hors-ligne, API exclue du cache), icônes générées par le code (`scripts/generate-icons.mjs`)
 - **Tailwind CSS v4** (`src/styles.css`)
 - **Vitest** pour les tests
 - **zod** pour la validation des sauvegardes
@@ -22,8 +23,12 @@ npm run typecheck  # tsc --noEmit
 ```
 
 > Note : ce bac à sable n'installe pas de paquets npm ; la vérification locale
-> s'exécute avec `node --experimental-strip-types --test scripts/verify-local.test.ts`
-> (modules purs uniquement, sans dépendance). 77 vérifications passent.
+> s'exécute avec `node --experimental-strip-types --test scripts/` :
+> 77 vérifications du moteur (verify-local), 3 de la sauvegarde (verify-save),
+> 2 du transfert (verify-transfer), 7 de parité API (verify-api-parity),
+> 4 de la couche PWA (verify-pwa), plus `scripts/smoke-api.ts` (10 appels
+> simulés des gestionnaires) et `scripts/check-declarations.mjs` (doublons
+> lexicaux).
 
 ## Architecture
 
@@ -35,6 +40,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/ninja-progression.ts` | Progression des ninjas : grades (étoiles 1 à 5), évolution contre fragments et ryō, éveil (3 rangs au-delà du grade 5), niveaux (1 à 30, +2 % par niveau, exp des missions), talents (5 paliers en fragments : ATQ/PV/chakra/dégâts), rang d'affinité E à S nourri par les exploits, statistiques effectives avec détail des sources (`statBreakdown` : grade, éveil, niveau, affinité, talents), synergie du groupe actif |
 | `src/lib/leaderboard.ts` | Classement global : score de puissance (niveau, collection, missions, trésorerie), fusion avec les rivaux, ligues, validation des DTO serveur |
 | `src/lib/game-save.ts` | Sauvegarde versionnée (zod), localStorage, synchronisation cloud best-effort |
+| `src/lib/save-transfer.ts` | Transfert de sauvegarde : code copiable `SIC1.<base64>.<somme de contrôle>` (FNV-1a), rejet des codes corrompus, blancs de copier-coller tolérés |
 | `src/lib/mini-games.ts` | Règles de scoring pures des six mini-jeux (Réflexe, Sceau, Shuriken, Parade, Pont de corde, Énigme du Sage : 5 questions, banque de 8), bonus de difficulté par niveau, records |
 | `src/lib/dailies.ts` | Quêtes quotidiennes rotatives : 3 quêtes/jour (tirage déterministe par date), progression = delta des compteurs depuis le snapshot de début de jour, réclamation unique par jour |
 | `src/lib/achievements.ts` | Succès : 13 paliers évalués sur le contexte de jeu (niveau, collection, grades/éveils, missions, records, guilde, VIP), débloqués puis réclamés une fois pour leurs récompenses |
@@ -48,19 +54,21 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/balance.ts` | Équilibrage : espérance de tirages SSR, économie du gacha, courbes d'exp et de coûts, rapport d'incohérences |
 | `src/lib/guilds-server.ts` | Guildes en ligne : DTO serveur, réconciliation locale/serveur (max des contributions), vues agrégées |
 | `src/lib/balance-config.ts` | Préréglages de gacha (standard, généreux, difficile) avec validation automatique des incohérences |
+| `public/sw.js` + `public/manifest.webmanifest` | Couche PWA : navigation réseau d'abord avec repli hors-ligne, ressources statiques en cache versionné, `/api/*` jamais mis en cache |
+| `scripts/generate-icons.mjs` | Icônes PWA générées par le code (encodeur PNG intégré, shuriken anticrénelé 4x4), exécuté aux scripts predev/prebuild |
 | `src/assets/art.ts` + `art/` | Illustrations « L'Ombre contre le monde shinobi » (personnages originaux) : bannière, village, héros, 16 portraits de ninjas et 10 antagonistes de missions, en WebP ; `scripts/build-art.mjs` les décode vers `public/art/` avant `dev` et `build` |
-| `api/guilds.ts` | Fonction Vercel /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) |
-| `api/leaderboard.ts` | Fonction Vercel /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) |
+| `api/guilds.ts` | Fonction Vercel /api/guilds : classement, état, adhésion, contribution, départ (mode démo sans base, PostgreSQL via `DATABASE_URL`) ; autonome, logique dupliquée depuis `src/lib/guilds.ts` (garde `scripts/verify-api-parity.test.ts`) |
+| `api/leaderboard.ts` | Fonction Vercel /api/leaderboard : classement global des rivaux, fusion avec le joueur courant (mode démo sans base, table `leaderboard_entries`) ; autonome, logique dupliquée depuis `src/lib/leaderboard.ts` |
 | `db/schema.sql` | Schéma PostgreSQL : progression (`players`, `player_ninjas` avec grades, éveils, niveaux/exp, talents et affinités), guildes (`guilds`, `guild_members`), marché (`market_items`, `player_inventory`, `market_trades`), VIP (`vip_subscriptions`), missions (`player_missions`), classement (`leaderboard_entries`) |
-| `api/checkout.ts` | Fonction Vercel POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) |
-| `api/webhook.ts` | Fonction Vercel POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) |
+| `api/checkout.ts` | Fonction Vercel POST /api/checkout : création de session (mode démo sans clé, Stripe en production via `STRIPE_SECRET_KEY`) ; autonome, logique dupliquée depuis `src/lib/checkout-core.ts` |
+| `api/webhook.ts` | Fonction Vercel POST /api/webhook : confirmation d'abonnement (activation, renouvellement, annulation) ; autonome, logique dupliquée depuis `src/lib/checkout-core.ts` |
 | `src/lib/market.ts` | Marché / Échoppe : achat (auto-équipement), vente à 50 %, démantèlement en fragments d'invocation (base selon la rareté, +2 par niveau), amélioration des articles (5 niveaux, +10 % de bonus par niveau), gestion des quatre emplacements |
 | `src/components/combat-arena.tsx` | Arène de combat : sélection de missions, six options de tour, barres de vie et de chakra, journal animé, écrans de victoire et de défaite |
 | `src/components/leaderboard-panel.tsx` | Classement global : score de puissance détaillé, ligue, rang mondial, personnalisation (avatar, couleur, titre) |
 | `src/components/ninja-portrait.tsx` | Portrait SVG de ninja par élément, cadré sans déformation, anneau de rareté |
 | `src/components/market.tsx` | Interface de l'échoppe : stock, inventaire, équipement, amélioration, vente et démantèlement en fragments |
 | `src/lib/payments.ts` | Abonnement VIP à 6,99 €/mois : coffre mensuel (1 000 pièces de marché), Miroir des Anciens, badge VIP, tunnel d'achat délégué au backend |
-| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil) |
+| `src/hooks/use-game-progress.ts` | État global de jeu : gains idle au montage, tick 1 s (évaluation des succès, bascule jour/semaine), autosave 10 s, actions (invocations simples/x10 et bannière, missions, quêtes PNJ/quotidiennes/guilde, succès, bâtiments, groupe actif, évolution/éveil, amélioration d'équipement, profil, export/import de sauvegarde, réinitialisation) |
 | `src/components/rpg-world.tsx` | Carte interactive du village (illustration SVG cadrée 4:3, sans déformation), objectifs de bâtiments, événement hebdomadaire, série de connexion, quêtes du jour et journal de quêtes |
 | `src/components/ninja-hub.tsx` | Profil, invocations (dont bannière), mini-jeux, talents des ninjas, détail des statistiques par source, guildes (quête et boss hebdomadaires), succès et codex de collection |
 | `src/components/mini-games.tsx` | Six mini-jeux animés : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde, Énigme du Sage (quiz) |
@@ -74,6 +82,8 @@ npm run typecheck  # tsc --noEmit
 3. [x] Mini-jeux : six jeux avec records sauvegardés et animations (fade-in, pop, shake) : Réflexe, Sceau du parchemin, Lancer de shuriken, Parade du sabre, Pont de corde, Énigme du Sage ; respect de `prefers-reduced-motion`.
 4. [x] Marché / Échoppe : achat/vente sur quatre emplacements (arme, artefact, tenue, talisman).
 5. [x] Tunnel d'abonnement VIP : bouton d'abonnement branché à `/api/checkout` (mode démo sans clé), webhook `/api/webhook`, coffre mensuel, activation et annulation.
+8. [x] Transfert de sauvegarde : onglet « Sauvegarde » (code copiable `SIC1.…`, import avec rejet des codes corrompus, réinitialisation confirmée).
+9. [x] PWA : manifeste, icônes générées par le code, service worker (jeu installable et jouable hors-ligne, API exclue du cache).
 
 ## Contenu de jeu
 
@@ -96,3 +106,4 @@ npm run typecheck  # tsc --noEmit
 - Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 6 bâtiments (dont le Sanctuaire, niv. 14 : +15 % de fragments de mission par niveau), 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.
+- Sauvegarde et transfert : progression conservée dans le navigateur, code de transfert exportable/importable (onglet « Sauvegarde »), jeu installable sur l'écran d'accueil et jouable hors-ligne (PWA).
