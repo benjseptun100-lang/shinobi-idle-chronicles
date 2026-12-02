@@ -10,6 +10,20 @@ import EventsPanel from "./components/events-panel.tsx";
 import { ART } from "./assets/art.ts";
 import { setSfxEnabled, sfxEnabled } from "./lib/sfx.ts";
 import {
+  primeAmbientAudio,
+  resumeAmbientIfEnabled,
+  setAmbientZone,
+  stopAmbient,
+} from "./lib/ambient.ts";
+import {
+  checkEventReminders,
+  notifEnabled,
+  notifPermission,
+  requestNotifPermission,
+  sendLocalNotification,
+  setNotifEnabled,
+} from "./lib/notifications.ts";
+import {
   createVipCheckout,
   isVipActive,
   VIP_PLAN,
@@ -27,6 +41,7 @@ function GamePage() {
   const [importCode, setImportCode] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [importDone, setImportDone] = useState(false);
+  const [trialEngaged, setTrialEngaged] = useState(false);
   const vip = isVipActive(game.save.vip);
 
   // Retour du tunnel de paiement : activation côté client après confirmation
@@ -42,6 +57,11 @@ function GamePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Musique d'ambiance par zone : village, missions, épreuves du Kage.
+  useEffect(() => {
+    setAmbientZone(tab === "missions" ? (trialEngaged ? "epreuves" : "missions") : "village");
+  }, [tab, trialEngaged]);
 
   const startCheckout = async () => {
     setVipBusy(true);
@@ -129,7 +149,7 @@ function GamePage() {
 
       {tab === "village" && <RpgWorld game={game} />}
       {tab === "evenements" && <EventsPanel game={game} />}
-      {tab === "missions" && <CombatArena game={game} />}
+      {tab === "missions" && <CombatArena game={game} onTrialEngaged={setTrialEngaged} />}
       {tab === "hub" && <NinjaHub game={game} />}
       {tab === "echoppe" && <Market game={game} />}
       {tab === "classement" && <LeaderboardPanel game={game} />}
@@ -303,6 +323,22 @@ function GamePage() {
 
 export default function App() {
   const [sfxOn, setSfxOn] = useState(sfxEnabled());
+  const [notifOn, setNotifOn] = useState(notifEnabled());
+  const [notifPerm, setNotifPerm] = useState(notifPermission());
+
+  // Geste utilisateur unique : débloque le contexte audio (politique d'autoplay).
+  useEffect(() => {
+    const prime = () => primeAmbientAudio();
+    window.addEventListener("pointerdown", prime, { once: true });
+    return () => window.removeEventListener("pointerdown", prime);
+  }, []);
+
+  // Rappels locaux : contrôle immédiat puis toutes les 60 secondes.
+  useEffect(() => {
+    checkEventReminders();
+    const id = window.setInterval(checkEventReminders, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
@@ -321,14 +357,46 @@ export default function App() {
             <span className="text-xs text-slate-400">L'Ombre contre le monde shinobi</span>
             <button
               type="button"
+              onClick={async () => {
+                if (notifOn) {
+                  setNotifEnabled(false);
+                  setNotifOn(false);
+                  return;
+                }
+                const perm = await requestNotifPermission();
+                setNotifPerm(perm);
+                if (perm !== "granted") return;
+                setNotifEnabled(true);
+                setNotifOn(true);
+                sendLocalNotification(
+                  "Rappels activés",
+                  "Vous serez averti du changement d'événement hebdomadaire et de la Convergence du Dernier Jour."
+                );
+              }}
+              className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-slate-300 transition-colors hover:border-amber-500/60 hover:text-amber-300"
+              aria-label={notifOn ? "Couper les rappels d'événements" : "Activer les rappels d'événements"}
+              title={
+                notifOn
+                  ? "Couper les rappels d'événements"
+                  : notifPerm === "denied"
+                    ? "Rappels bloqués par le navigateur"
+                    : "Activer les rappels d'événements"
+              }
+            >
+              {notifOn ? "🔔" : "🔕"}
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 const next = !sfxOn;
                 setSfxEnabled(next);
                 setSfxOn(next);
+                if (next) resumeAmbientIfEnabled();
+                else stopAmbient();
               }}
               className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-slate-300 transition-colors hover:border-amber-500/60 hover:text-amber-300"
-              aria-label={sfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
-              title={sfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
+              aria-label={sfxOn ? "Couper le son" : "Activer le son"}
+              title={sfxOn ? "Couper la musique et les effets" : "Activer la musique et les effets"}
             >
               {sfxOn ? "🔊" : "🔇"}
             </button>

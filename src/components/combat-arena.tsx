@@ -36,7 +36,14 @@ function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
 }
 
-export default function CombatArena({ game }: { game: UseGameProgress }) {
+export default function CombatArena({
+  game,
+  onTrialEngaged,
+}: {
+  game: UseGameProgress;
+  /** Signale qu'une épreuve du Kage est en cours (musique d'ambiance dédiée). */
+  onTrialEngaged?: (engaged: boolean) => void;
+}) {
   const { save, actions } = game;
   const [combat, setCombat] = useState<CombatState | null>(null);
   const [rewards, setRewards] = useState<MissionRewards | null>(null);
@@ -49,6 +56,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
 
   const startMission = (mission: Mission) => {
     setRewards(null);
+    onTrialEngaged?.(mission.id.startsWith("t"));
     setCombat(
       createCombat({
         mission,
@@ -106,6 +114,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
             onClick={() => {
               setCombat(null);
               setRewards(null);
+              onTrialEngaged?.(false);
             }}
             className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700 transition-colors"
           >
@@ -305,6 +314,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                 onClick={() => {
                   setCombat(null);
                   setRewards(null);
+                  onTrialEngaged?.(false);
                 }}
                 className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium hover:bg-slate-600 transition-colors"
               >
@@ -340,6 +350,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                 onClick={() => {
                   setCombat(null);
                   setRewards(null);
+                  onTrialEngaged?.(false);
                 }}
                 className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium hover:bg-slate-600 transition-colors"
               >
@@ -475,6 +486,7 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
                     setConfirmPrestige(false);
                     setCombat(null);
                     setRewards(null);
+                    onTrialEngaged?.(false);
                   }}
                   className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
                 >

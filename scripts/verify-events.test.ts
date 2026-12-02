@@ -29,6 +29,22 @@ import {
 import { eventBackdropDataUri, eventBackdropSvg } from "../src/assets/event-art.ts";
 import { playAchievementSfx, playClaimSfx, setSfxEnabled, sfxEnabled } from "../src/lib/sfx.ts";
 import {
+  AMBIENT_ZONES,
+  ambientZone,
+  primeAmbientAudio,
+  resumeAmbientIfEnabled,
+  setAmbientZone,
+  stopAmbient,
+} from "../src/lib/ambient.ts";
+import {
+  checkEventReminders,
+  computeEventReminders,
+  CONVERGENCE_APPROACH_MS,
+  loadReminderSeen,
+  notifEnabled,
+  setNotifEnabled,
+} from "../src/lib/notifications.ts";
+import {
   ACHIEVEMENTS,
   createAchievementsState,
   evaluateAchievements,
@@ -403,4 +419,75 @@ test("effets sonores : module défensif sans navigateur", () => {
   playAchievementSfx();
   assert.equal(typeof playClaimSfx, "function");
   assert.equal(typeof playAchievementSfx, "function");
+});
+
+test("musique d'ambiance : zones valides et module défensif sans navigateur", () => {
+  const zones = Object.keys(AMBIENT_ZONES).sort();
+  assert.deepEqual(zones, ["epreuves", "missions", "village"]);
+  for (const [id, spec] of Object.entries(AMBIENT_ZONES)) {
+    assert.ok(spec.stepMs > 0, `${id} : tempo positif`);
+    assert.ok(spec.scale.length >= 5, `${id} : gamme fournie`);
+    assert.ok(spec.pattern.length >= 8, `${id} : motif fourni`);
+    for (const idx of spec.pattern) {
+      assert.ok(idx === null || (idx >= 0 && idx < spec.scale.length), `${id} : indice ${idx} hors gamme`);
+    }
+    assert.ok(spec.gain > 0 && spec.gain <= 0.1, `${id} : volume raisonnable`);
+  }
+  // aucune erreur sous node sans window : la boucle ne démarre pas
+  setAmbientZone("village");
+  assert.equal(ambientZone(), "village");
+  stopAmbient();
+  primeAmbientAudio();
+  resumeAmbientIfEnabled();
+  setAmbientZone("epreuves");
+  assert.equal(ambientZone(), "epreuves");
+  stopAmbient();
+});
+
+test("rappels locaux : première exécution silencieuse puis changement d'événement", () => {
+  assert.equal(notifEnabled(), false, "rappels inactifs par défaut");
+  setNotifEnabled(true);
+  setNotifEnabled(false);
+  const midFeb = new Date(2026, 1, 10, 12, 0, 0).getTime();
+  // première exécution : enregistrement sans notification
+  const first = computeEventReminders(midFeb, loadReminderSeen());
+  assert.equal(first.reminders.length, 0);
+  assert.equal(first.next.eventId, eventFor(midFeb).id);
+  // semaine suivante : événement différent, rappel émis
+  const nextWeek = midFeb + 7 * 86_400_000;
+  const changed = computeEventReminders(nextWeek, first.next);
+  assert.equal(changed.reminders.length, 1);
+  assert.ok(changed.reminders[0].title.includes(eventFor(nextWeek).name));
+  assert.equal(changed.next.eventId, eventFor(nextWeek).id);
+  // même semaine : aucun rappel
+  const same = computeEventReminders(nextWeek + 3_600_000, changed.next);
+  assert.equal(same.reminders.length, 0);
+});
+
+test("rappels locaux : approche puis ouverture de la Convergence", () => {
+  // 28 janvier 2026 : la fenêtre s'ouvre le 29 à minuit, soit dans 12 h
+  const t28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+  assert.ok(!specialEventActive(t28));
+  const ms = msUntilSpecialEventStart(t28);
+  assert.ok(ms !== null && ms <= CONVERGENCE_APPROACH_MS);
+  const seen0 = { eventId: eventFor(t28).id, convergenceOpen: false, convergenceAnnounced: null };
+  const approach = computeEventReminders(t28, seen0);
+  assert.equal(approach.reminders.length, 1);
+  assert.ok(approach.reminders[0].title.includes("approche"), "rappel d'approche attendu");
+  assert.ok(approach.reminders[0].body.includes("heures"));
+  // seconde vérification dans la même fenêtre : pas de doublon
+  const again = computeEventReminders(t28 + 3_600_000, approach.next);
+  assert.equal(again.reminders.length, 0);
+  // 29 janvier : la Convergence est ouverte
+  const t29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+  assert.ok(specialEventActive(t29));
+  const opened = computeEventReminders(t29, approach.next);
+  assert.equal(opened.reminders.length, 1);
+  assert.ok(opened.reminders[0].title.includes(FIN_DE_MOIS_EVENT.name));
+  assert.equal(opened.next.convergenceOpen, true);
+  // vérifications suivantes pendant la fenêtre : silence
+  const steady = computeEventReminders(t29 + 3_600_000, opened.next);
+  assert.equal(steady.reminders.length, 0);
+  // point d'entrée navigateur : no-op sans window, sans erreur
+  checkEventReminders(t29);
 });
