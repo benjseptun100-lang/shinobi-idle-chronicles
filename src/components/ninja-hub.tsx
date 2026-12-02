@@ -16,6 +16,7 @@ import {
 } from "../lib/game.ts";
 import { EQUIPMENT, findTitle } from "../lib/rpg.ts";
 import { isVipActive } from "../lib/payments.ts";
+import { CHRONICLE_KIND_INFO } from "../lib/chronicle.ts";
 import MiniGames from "./mini-games.tsx";
 import NinjaPortrait from "./ninja-portrait.tsx";
 import {
@@ -250,6 +251,46 @@ export default function NinjaHub({ game }: { game: UseGameProgress }) {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* Journal de bord */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <h2 className="text-lg font-semibold">Journal de bord</h2>
+        <p className="mt-1 text-xs text-slate-400">
+          La chronique de votre campagne : victoires marquantes, éveils du Kage et événements vécus.
+        </p>
+        {save.chronicle.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-500">
+            Le parchemin est encore vierge : remportez une première victoire de mission pour l'ouvrir.
+          </p>
+        ) : (
+          <ol className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
+            {save.chronicle.map((entry) => {
+              const info = CHRONICLE_KIND_INFO[entry.kind];
+              return (
+                <li
+                  key={entry.at + "-" + entry.text}
+                  className="rounded-xl bg-slate-800/50 p-3 ring-1 ring-slate-700/60"
+                >
+                  <p className="flex items-center gap-2 text-[11px] uppercase tracking-wide">
+                    <span aria-hidden="true">{info.icon}</span>
+                    <span style={{ color: info.color }} className="font-semibold">
+                      {info.label}
+                    </span>
+                    <span className="text-slate-500">
+                      {new Date(entry.at).toLocaleDateString("fr-FR", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm text-slate-200">{entry.text}</p>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </section>
 
       <TeamSection game={game} synergy={synergy} />

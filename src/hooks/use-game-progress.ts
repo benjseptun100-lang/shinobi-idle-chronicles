@@ -59,7 +59,9 @@ import {
   type QuestProgressState,
   type Slot,
 } from "../lib/rpg.ts";
-import { buyItem, dismantleItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
+import { buyItem, dismantleItem, enhanceItem, equipItem, findItem, sellItem, unequipSlot } from "../lib/market.ts";
+import { pushChronicle } from "../lib/chronicle.ts";
+import { exchangeFragments as runExchange, type ExchangeOfferId } from "../lib/fragment-exchange.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
 import { canPrestige, prestigeExpBonusPct, sealsForPrestige } from "../lib/prestige.ts";
 import {
@@ -143,6 +145,8 @@ export interface UseGameProgress {
     claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     claimEventQuest: () => { exp: number; ryo: number; fragments: number } | null;
+    /** Boutique d'échange de fragments : bourse, coffre ou Ferveur du dojo. */
+    exchangeFragments: (offerId: ExchangeOfferId) => { ok: boolean; message: string };
     dismissConvergenceNotice: () => void;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
@@ -533,6 +537,47 @@ export function useGameProgress(): UseGameProgress {
         });
         return rewards;
       },
+      exchangeFragments: (offerId) => {
+        let ok = false;
+        let message = "";
+        setSave((s) => {
+          const result = runExchange(offerId, {
+            fragments: s.player.fragments,
+            level: s.player.level,
+            seals: s.prestige.seals,
+            owned: s.equipment.owned,
+            expEndsAt: s.boosters.expEndsAt,
+            now: Date.now(),
+          });
+          if (!result.ok) {
+            message = result.error;
+            return s;
+          }
+          ok = true;
+          const player = addFragments(s.player, -result.cost);
+          if (result.kind === "bourse") {
+            message = `Bourse du marchand : +${result.ryo} ryō en poche.`;
+            return { ...s, player: addRyo(player, result.ryo) };
+          }
+          if (result.kind === "coffre") {
+            const item = findItem(result.itemId);
+            const equipment = {
+              owned: [...s.equipment.owned, result.itemId],
+              equipped: s.equipment.equipped,
+              levels: { ...s.equipment.levels, [result.itemId]: 0 },
+            };
+            // Équipe automatiquement si l'emplacement est vide.
+            if (equipment.equipped[item.slot] === null) {
+              equipment.equipped = { ...equipment.equipped, [item.slot]: result.itemId };
+            }
+            message = `Coffre d'équipement : ${item.name} obtenu.`;
+            return { ...s, player, equipment };
+          }
+          message = "Ferveur du dojo : expérience des missions doublée pendant 2 heures.";
+          return { ...s, player, boosters: { expEndsAt: result.expEndsAt } };
+        });
+        return { ok, message };
+      },
       claimEventQuest: () => {
         let rewards: { exp: number; ryo: number; fragments: number } | null = null;
         setSave((s) => {
@@ -572,7 +617,12 @@ export function useGameProgress(): UseGameProgress {
               [weekKey]: (s.eventClaimsByWeek[weekKey] ?? 0) + 1,
             };
             rewards = objectiveRewards;
-            return { ...s, player, quests, achievements, eventQuest, eventHistory, eventClaimsByWeek };
+            const chronicle = pushChronicle(s.chronicle, {
+              at: now,
+              kind: specialEventActive(now) ? "convergence" : "evenement",
+              text: `Objectif réclamé : ${event.name}.`,
+            });
+            return { ...s, player, quests, achievements, eventQuest, eventHistory, eventClaimsByWeek, chronicle };
           } catch {
             return s;
           }
@@ -846,9 +896,16 @@ export function useGameProgress(): UseGameProgress {
         setSave((s) => {
           try {
             const mission = findMission(missionId);
+            const now = Date.now();
             const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, activeEventFor().bonuses);
             rewards = r;
-            const { state: player } = gainExp(s.player, r.exp, prestigeExpBonusPct(s.prestige.seals));
+            // Ferveur du dojo : expérience des missions doublée pendant le booster.
+            const boosted = s.boosters.expEndsAt !== null && s.boosters.expEndsAt > now;
+            const { state: player } = gainExp(
+              s.player,
+              Math.floor(r.exp * (boosted ? 2 : 1)),
+              prestigeExpBonusPct(s.prestige.seals)
+            );
             const withRyo = addRyo(player, r.ryo);
             const withFragments = addFragments(
               withRyo,
@@ -877,12 +934,20 @@ export function useGameProgress(): UseGameProgress {
             const guildBoss = s.guild
               ? damageGuildBoss(s.guildBoss, bossDamagePerVictory(withNinjaExp))
               : s.guildBoss;
+            const chronicle = r.firstClear
+              ? pushChronicle(s.chronicle, {
+                  at: now,
+                  kind: "victoire",
+                  text: `Première victoire : ${mission.name} (rang ${mission.rank}).`,
+                })
+              : s.chronicle;
             return {
               ...s,
               player: withNinjaExp,
               quests,
               guild,
               guildBoss,
+              chronicle,
               missions: {
                 cleared: r.firstClear
                   ? [...new Set([...s.missions.cleared, missionId])]
@@ -943,6 +1008,11 @@ export function useGameProgress(): UseGameProgress {
           if (!canPrestige(s.player, s.missions.cleared)) return s;
           ok = true;
           const gained = sealsForPrestige(s.missions.cleared);
+          const chronicle = pushChronicle(s.chronicle, {
+            at: Date.now(),
+            kind: "eveil",
+            text: `Éveil du Kage : +${gained} sceaux (éveil n°${s.prestige.count + 1}).`,
+          });
           return {
             ...s,
             player: { ...s.player, level: 1, exp: 0 },
@@ -950,6 +1020,7 @@ export function useGameProgress(): UseGameProgress {
               seals: s.prestige.seals + gained,
               count: s.prestige.count + 1,
             },
+            chronicle,
           };
         });
         return ok;

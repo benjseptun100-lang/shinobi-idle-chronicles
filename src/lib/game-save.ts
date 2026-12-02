@@ -6,6 +6,8 @@
  * les anciens formats avant validation.
  */
 
+import { createChronicle, normalizeChronicle, type Chronicle } from "./chronicle.ts";
+
 import { z } from "zod";
 import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
 import { createDailiesState, dateKeyOf, rollDailies, type DailiesState } from "./dailies.ts";
@@ -174,6 +176,21 @@ export const eventHistorySchema = z.record(z.string(), z.number().int().min(0));
 /** Objectifs réclamés par semaine ISO : clé « AAAA-Www » -> réclamations. */
 export const eventClaimsByWeekSchema = z.record(z.string(), z.number().int().min(0));
 
+/** Journal de bord de campagne : exploits chroniqués, plafonnés. */
+export const chronicleSchema = z.array(
+  z.object({
+    at: z.number().int().min(0),
+    kind: z.enum(["victoire", "eveil", "evenement", "convergence"]),
+    text: z.string(),
+  })
+);
+
+/** Boosters temporaires achetés à la boutique d'échange. */
+export const boostersSchema = z.object({
+  /** Fin du booster d'expérience des missions (ms), ou null. */
+  expEndsAt: z.number().int().min(0).nullable(),
+});
+
 export const prestigeStateSchema = z.object({
   /** Sceaux du Kage cumulés (Éveil du Kage). */
   seals: z.number().int().min(0),
@@ -208,6 +225,8 @@ export const saveSchema = z.object({
   eventQuest: eventQuestStateSchema,
   eventHistory: eventHistorySchema,
   eventClaimsByWeek: eventClaimsByWeekSchema,
+  chronicle: chronicleSchema,
+  boosters: boostersSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -221,6 +240,12 @@ export interface VipState {
   active: boolean;
   since: number | null;
   lastChestAt: string | null;
+}
+
+/** Boosters temporaires achetés à la boutique d'échange de fragments. */
+export interface BoosterState {
+  /** Fin du booster d'expérience des missions (ms), ou null. */
+  expEndsAt: number | null;
 }
 
 export interface PlayerProfile {
@@ -267,11 +292,20 @@ export interface FullSave {
   eventHistory: Record<string, number>;
   /** Objectifs réclamés par semaine ISO (statistiques d'événements). */
   eventClaimsByWeek: Record<string, number>;
+  /** Journal de bord de campagne (derniers exploits). */
+  chronicle: Chronicle;
+  /** Boosters temporaires de la boutique d'échange. */
+  boosters: BoosterState;
 }
 
 // ---------------------------------------------------------------------------
 // État par défaut
 // ---------------------------------------------------------------------------
+
+/** État des boosters par défaut : aucun booster actif. */
+export function createBoosterState(): BoosterState {
+  return { expEndsAt: null };
+}
 
 export function createDefaultSave(now = Date.now()): FullSave {
   return {
@@ -294,6 +328,8 @@ export function createDefaultSave(now = Date.now()): FullSave {
     eventQuest: createEventQuestState(now),
     eventHistory: {},
     eventClaimsByWeek: {},
+    chronicle: createChronicle(),
+    boosters: createBoosterState(),
   };
 }
 
@@ -322,6 +358,8 @@ export function serialize(save: FullSave): string {
     eventQuest: save.eventQuest,
     eventHistory: save.eventHistory,
     eventClaimsByWeek: save.eventClaimsByWeek,
+    chronicle: save.chronicle,
+    boosters: save.boosters,
   });
 }
 
@@ -519,6 +557,17 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     }
   }
 
+  // Journal de bord : entrées valides uniquement, plafonnées.
+  const chronicle = normalizeChronicle(candidate.chronicle);
+  // Boosters temporaires : fin du booster d'expérience ou null.
+  const boostersRaw = (candidate.boosters ?? {}) as { expEndsAt?: unknown };
+  const boosters: BoosterState = {
+    expEndsAt:
+      typeof boostersRaw.expEndsAt === "number" && Number.isFinite(boostersRaw.expEndsAt) && boostersRaw.expEndsAt > 0
+        ? Math.floor(boostersRaw.expEndsAt)
+        : null,
+  };
+
   // Objectifs réclamés par semaine ISO (entiers positifs).
   const eventClaimsByWeek: Record<string, number> = {};
   const claimsByWeekRaw = (candidate.eventClaimsByWeek ?? {}) as Record<string, unknown>;
@@ -548,6 +597,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     eventQuest,
     eventHistory,
     eventClaimsByWeek,
+    chronicle,
+    boosters,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -567,6 +618,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     eventQuest: save.eventQuest,
     eventHistory: save.eventHistory,
     eventClaimsByWeek: save.eventClaimsByWeek,
+    chronicle: save.chronicle,
+    boosters: save.boosters,
   });
   return check.success ? save : def;
 }

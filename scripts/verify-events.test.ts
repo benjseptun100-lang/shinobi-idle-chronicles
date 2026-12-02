@@ -61,6 +61,21 @@ import {
   setThemePref,
 } from "../src/lib/theme.ts";
 import { createDefaultSave, deserialize, serialize } from "../src/lib/game-save.ts";
+import {
+  bourseCost,
+  bourseRyo,
+  coffreCost,
+  exchangeFragments,
+  FERVEUR_COST,
+  FERVEUR_MS,
+} from "../src/lib/fragment-exchange.ts";
+import {
+  CHRONICLE_CAP,
+  createChronicle,
+  normalizeChronicle,
+  pushChronicle,
+} from "../src/lib/chronicle.ts";
+import { shopStock } from "../src/lib/market.ts";
 
 const DAY = 86_400_000;
 /** Lundi 5 janvier 2026, 12:00 locale (référence déterministe). */
@@ -565,4 +580,147 @@ test("journal hebdomadaire : persistance et normalisation", () => {
     W0
   );
   assert.deepEqual(junk.eventClaimsByWeek, { "2026-W08": 2 });
+});
+
+
+// ---------------------------------------------------------------------------
+// Boutique d'échange de fragments
+// ---------------------------------------------------------------------------
+
+test("échange : bourse au cours du jour, indexée niveau et sceaux", () => {
+  const now = Date.now();
+  // coûts et produits indexés sur le niveau
+  assert.equal(bourseCost(1), 40);
+  assert.equal(bourseCost(40), 140);
+  assert.equal(bourseRyo(1, 0), 690);
+  assert.equal(bourseRyo(40, 0), 4200);
+  // chaque sceau améliore le cours de 5 %, plafonné à 20 sceaux
+  assert.equal(bourseRyo(10, 4), Math.round(1500 * 1.2));
+  assert.equal(bourseRyo(10, 25), Math.round(1500 * 2));
+  const ctx = { fragments: 100, level: 10, seals: 4, owned: [], expEndsAt: null, now };
+  const r = exchangeFragments("bourse", ctx);
+  assert.ok(r.ok && r.kind === "bourse");
+  if (r.ok && r.kind === "bourse") {
+    assert.equal(r.cost, bourseCost(10));
+    assert.equal(r.ryo, bourseRyo(10, 4));
+  }
+  // fonds insuffisants refusés
+  const broke = exchangeFragments("bourse", { ...ctx, fragments: bourseCost(10) - 1 });
+  assert.ok(!broke.ok);
+});
+
+test("échange : coffre tire un article vendable non possédé", () => {
+  const now = Date.now();
+  const ctx = { fragments: 500, level: 5, seals: 0, owned: [], expEndsAt: null, now };
+  const r = exchangeFragments("coffre", ctx, () => 0);
+  assert.ok(r.ok && r.kind === "coffre");
+  if (r.ok && r.kind === "coffre") {
+    assert.equal(r.cost, coffreCost(5));
+    assert.equal(typeof r.itemId, "string");
+    assert.ok(r.itemId.length > 0);
+  }
+  // tirage déterministe : même rng, même article
+  const r2 = exchangeFragments("coffre", ctx, () => 0);
+  assert.deepEqual(r2, r);
+  // article déjà possédé exclu du tirage
+  const first = r.ok && r.kind === "coffre" ? r.itemId : "";
+  const shifted = exchangeFragments("coffre", { ...ctx, owned: [first] }, () => 0);
+  assert.ok(shifted.ok && shifted.kind === "coffre" && shifted.itemId !== first);
+  // tout possédé : refus explicite
+  const allIds = shopStock().filter((i) => i.price > 0).map((i) => i.id);
+  const hoarder = exchangeFragments("coffre", { ...ctx, fragments: 99999, owned: allIds }, () => 0);
+  assert.ok(!hoarder.ok);
+});
+
+test("échange : ferveur à coût fixe, empilement sur un booster actif", () => {
+  const now = 1_000_000;
+  const ctx = { fragments: 200, level: 1, seals: 0, owned: [], expEndsAt: null, now };
+  const r = exchangeFragments("ferveur", ctx);
+  assert.ok(r.ok && r.kind === "ferveur");
+  if (r.ok && r.kind === "ferveur") {
+    assert.equal(r.cost, FERVEUR_COST);
+    assert.equal(r.expEndsAt, now + FERVEUR_MS);
+  }
+  // empilement : la nouvelle durée prolonge un booster déjà actif
+  const stacked = exchangeFragments("ferveur", { ...ctx, expEndsAt: now + 600_000 });
+  assert.ok(stacked.ok && stacked.kind === "ferveur" && stacked.expEndsAt === now + 600_000 + FERVEUR_MS);
+  // fonds insuffisants refusés
+  const broke = exchangeFragments("ferveur", { ...ctx, fragments: FERVEUR_COST - 1 });
+  assert.ok(!broke.ok);
+});
+
+test("échange : offre inconnue refusée", () => {
+  const ctx = { fragments: 9999, level: 1, seals: 0, owned: [], expEndsAt: null, now: Date.now() };
+  const r = exchangeFragments("inconnu" as never, ctx);
+  assert.ok(!r.ok);
+});
+
+// ---------------------------------------------------------------------------
+// Journal de bord de campagne
+// ---------------------------------------------------------------------------
+
+test("chronique : ajout en tête et plafonnement à 30 entrées", () => {
+  let list = createChronicle();
+  assert.equal(list.length, 0);
+  for (let i = 0; i < CHRONICLE_CAP + 10; i++) {
+    list = pushChronicle(list, { at: 1000 + i, kind: "victoire", text: "Exploit " + i });
+  }
+  assert.equal(list.length, CHRONICLE_CAP);
+  assert.equal(list[0].text, "Exploit " + (CHRONICLE_CAP + 9));
+  // plafond personnalisé
+  const short = pushChronicle(list, { at: 2000, kind: "eveil", text: "Éveil." }, 5);
+  assert.equal(short.length, 5);
+  assert.equal(short[0].text, "Éveil.");
+});
+
+test("chronique : normalisation filtre les entrées invalides", () => {
+  assert.equal(normalizeChronicle(null).length, 0);
+  assert.equal(normalizeChronicle("foo").length, 0);
+  const cleaned = normalizeChronicle([
+    { at: 100, kind: "victoire", text: "Valide." },
+    { at: 0, kind: "victoire", text: "At invalide." },
+    { at: -5, kind: "eveil", text: "At négatif." },
+    { at: 200, kind: "inconnu", text: "Kind invalide." },
+    { at: 300, kind: "convergence", text: "" },
+    { at: 400, kind: "evenement", text: "x".repeat(200) },
+    "pas un objet",
+    null,
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].text, "Valide.");
+  assert.equal(cleaned[1].text.length, 120);
+});
+
+test("persistance : chronique et boosters font l'aller-retour sauvegarde", () => {
+  const W0 = Date.now();
+  const save = createDefaultSave(W0);
+  assert.deepEqual(save.chronicle, []);
+  assert.deepEqual(save.boosters, { expEndsAt: null });
+  const entry = { at: W0, kind: "evenement" as const, text: "Objectif réclamé : Lune du Renard." };
+  const withChronicle = {
+    ...save,
+    chronicle: pushChronicle(save.chronicle, entry),
+    boosters: { expEndsAt: W0 + 3_600_000 },
+  };
+  const back = deserialize(serialize(withChronicle), W0);
+  assert.deepEqual(back.chronicle, [entry]);
+  assert.deepEqual(back.boosters, { expEndsAt: W0 + 3_600_000 });
+  // sauvegarde ancienne sans les champs : chronique vide, aucun booster
+  const parsed = JSON.parse(serialize(withChronicle)) as Record<string, unknown>;
+  delete parsed.chronicle;
+  delete parsed.boosters;
+  const migrated = deserialize(JSON.stringify(parsed), W0);
+  assert.deepEqual(migrated.chronicle, []);
+  assert.deepEqual(migrated.boosters, { expEndsAt: null });
+  // valeurs aberrantes ignorées
+  const junk = deserialize(
+    JSON.stringify({
+      ...parsed,
+      chronicle: [{ at: -1, kind: "victoire", text: "non" }, { at: 5, kind: "foo", text: "non" }, "junk"],
+      boosters: { expEndsAt: "plus tard" },
+    }),
+    W0
+  );
+  assert.deepEqual(junk.chronicle, []);
+  assert.deepEqual(junk.boosters, { expEndsAt: null });
 });

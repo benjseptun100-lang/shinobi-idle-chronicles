@@ -2,9 +2,17 @@
  * Échoppe du village : achat et vente d'armes et d'artefacts.
  */
 
+import { useState } from "react";
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import { EQUIPMENT, MAX_ITEM_LEVEL, SET_BONUSES, SLOTS, SLOT_INFO, setProgress } from "../lib/rpg.ts";
 import { dismantleFragments, enhanceCost, sellPrice, shopStock } from "../lib/market.ts";
+import {
+  EXCHANGE_OFFERS,
+  FERVEUR_COST,
+  bourseCost,
+  bourseRyo,
+  coffreCost,
+} from "../lib/fragment-exchange.ts";
 
 type Rarity = "commun" | "rare" | "epique";
 
@@ -27,6 +35,7 @@ export default function Market({ game }: { game: UseGameProgress }) {
 
   const ownedItems = EQUIPMENT.filter((e) => owned.includes(e.id));
   const stock = shopStock();
+  const [exchangeMessage, setExchangeMessage] = useState("");
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -238,6 +247,76 @@ export default function Market({ game }: { game: UseGameProgress }) {
             </li>
           )}
         </ul>
+      </section>
+
+      {/* Échange de fragments */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-lg font-semibold">Échange de fragments</h2>
+          <span className="text-sm font-medium text-indigo-300">
+            {formatNumber(save.player.fragments)} fragments
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-slate-400">
+          Les fragments d'invocation se convertissent en biens utiles : ryō, équipement ou
+          booster d'expérience. Les cours sont indexés sur votre niveau et vos sceaux du Kage.
+        </p>
+        <div className="mt-3 grid gap-2 md:grid-cols-3">
+          {EXCHANGE_OFFERS.map((offer) => {
+            const cost =
+              offer.id === "bourse"
+                ? bourseCost(save.player.level)
+                : offer.id === "coffre"
+                  ? coffreCost(save.player.level)
+                  : FERVEUR_COST;
+            const detail =
+              offer.id === "bourse"
+                ? "+" + formatNumber(bourseRyo(save.player.level, save.prestige.seals)) + " ryō"
+                : offer.id === "coffre"
+                  ? "1 article d'échoppe non possédé"
+                  : "2 heures d'expérience doublée";
+            const canExchange = save.player.fragments >= cost;
+            const ferveurLeft =
+              offer.id === "ferveur" && save.boosters.expEndsAt !== null && save.boosters.expEndsAt > Date.now()
+                ? Math.ceil((save.boosters.expEndsAt - Date.now()) / 60000)
+                : 0;
+            return (
+              <div key={offer.id} className="rounded-xl bg-slate-800/50 p-3 ring-1 ring-slate-700/60">
+                <p className="text-sm font-semibold">
+                  <span className="mr-1.5" aria-hidden="true">{offer.icon}</span>
+                  {offer.name}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">{offer.description}</p>
+                <p className="mt-1.5 text-xs font-medium text-amber-300">{detail}</p>
+                {ferveurLeft > 0 && (
+                  <p className="mt-1 text-[11px] text-orange-300">
+                    Ferveur active : encore {ferveurLeft} min
+                  </p>
+                )}
+                <button
+                  onClick={() => {
+                    const result = actions.exchangeFragments(offer.id);
+                    setExchangeMessage(result.message);
+                  }}
+                  disabled={!canExchange}
+                  className={
+                    "mt-2 w-full rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors " +
+                    (canExchange
+                      ? "bg-indigo-600 text-white hover:bg-indigo-500"
+                      : "bg-slate-800 text-slate-500 cursor-not-allowed")
+                  }
+                >
+                  {canExchange ? "Échanger " + formatNumber(cost) + " frag." : formatNumber(cost) + " fragments requis"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {exchangeMessage !== "" && (
+          <p className="mt-3 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-200" role="status">
+            {exchangeMessage}
+          </p>
+        )}
       </section>
     </div>
   );
