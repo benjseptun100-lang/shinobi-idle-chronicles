@@ -10,6 +10,7 @@
  */
 
 import { weekKeyOf } from "./guild-quest.ts";
+import { RANKS } from "./rpg.ts";
 
 export interface EventBonuses {
   /** Bonus d'expérience en pourcentage (idle, missions, quêtes non concernées). */
@@ -147,6 +148,67 @@ export function msUntilEventEnd(now = Date.now()): number {
 }
 
 // ---------------------------------------------------------------------------
+// Convergence du Dernier Jour : événement spécial de fin de mois
+// ---------------------------------------------------------------------------
+
+/** Nombre de derniers jours du mois couverts par l'événement spécial. */
+export const SPECIAL_EVENT_LAST_DAYS = 3;
+
+/**
+ * Événement spécial de fin de mois : bonus amplifiés appliqués par-dessus
+ * l'événement hebdomadaire pendant les trois derniers jours de chaque mois.
+ */
+export const FIN_DE_MOIS_EVENT: Pick<WorldEvent, "id" | "icon" | "name" | "description" | "bonuses"> = {
+  id: "evt-convergence",
+  icon: "🌑",
+  name: "Convergence du Dernier Jour",
+  description:
+    "Les trois derniers jours du mois : +30 % d'expérience, de ryō et de fragments, +2 % de taux de SSR.",
+  bonuses: { expPct: 30, ryoPct: 30, fragmentsPct: 30, ssrPct: 2 },
+};
+
+/** Instant de fin du mois courant (1er du mois suivant, 00:00 locale). */
+export function monthEndsAt(now = Date.now()): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth() + 1, 1, 0, 0, 0).getTime();
+}
+
+/** L'événement spécial de fin de mois est-il actif ? */
+export function specialEventActive(now = Date.now()): boolean {
+  return monthEndsAt(now) - now <= SPECIAL_EVENT_LAST_DAYS * 86_400_000;
+}
+
+/**
+ * Événement réellement actif : l'événement hebdomadaire, amplifié par la
+ * Convergence du Dernier Jour en fin de mois. L'identifiant et l'objectif
+ * hebdomadaire de l'événement sont préservés : la réclamation reste possible.
+ */
+export function activeEventFor(now = Date.now()): WorldEvent {
+  const weekly = eventFor(now);
+  if (!specialEventActive(now)) return weekly;
+  const b = weekly.bonuses;
+  const f = FIN_DE_MOIS_EVENT.bonuses;
+  return {
+    ...weekly,
+    icon: FIN_DE_MOIS_EVENT.icon,
+    name: `${weekly.name} · ${FIN_DE_MOIS_EVENT.name}`,
+    description: `${weekly.description} ${FIN_DE_MOIS_EVENT.description}`,
+    bonuses: {
+      expPct: (b.expPct ?? 0) + (f.expPct ?? 0),
+      ryoPct: (b.ryoPct ?? 0) + (f.ryoPct ?? 0),
+      fragmentsPct: (b.fragmentsPct ?? 0) + (f.fragmentsPct ?? 0),
+      ssrPct: (b.ssrPct ?? 0) + (f.ssrPct ?? 0),
+    },
+  };
+}
+
+/** Millisecondes restantes avant la fin de l'événement réellement actif. */
+export function msUntilActiveEventEnd(now = Date.now()): number {
+  if (specialEventActive(now)) return Math.max(0, monthEndsAt(now) - now);
+  return msUntilEventEnd(now);
+}
+
+// ---------------------------------------------------------------------------
 // Objectif hebdomadaire de l'événement
 // ---------------------------------------------------------------------------
 
@@ -208,5 +270,40 @@ export function normalizeEventQuest(raw: unknown, now = Date.now()): EventQuestS
     weekKey: typeof r.weekKey === "string" ? r.weekKey : weekKeyOf(now),
     baseVictories: int(r.baseVictories),
     claimed: r.claimed === true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Récompenses d'objectif évolutives selon le rang du joueur
+// ---------------------------------------------------------------------------
+
+/** Palier de bonus de récompense par rang atteint, en pourcentage. */
+export const EVENT_REWARD_RANK_STEP_PCT = 15;
+
+/** Index du rang courant du joueur dans RANKS (0 = Aspirant). */
+function rankIndexForLevel(level: number): number {
+  let index = 0;
+  for (let i = 0; i < RANKS.length; i++) {
+    if (level >= RANKS[i].minLevel) index = i;
+  }
+  return index;
+}
+
+/** Bonus de récompense d'objectif selon le rang, en pourcentage (Kage : +75 %). */
+export function eventRewardBonusPct(level: number): number {
+  return EVENT_REWARD_RANK_STEP_PCT * rankIndexForLevel(level);
+}
+
+/** Récompense d'objectif ajustée au rang du joueur (arithmétique entière). */
+export function eventObjectiveRewards(
+  objective: EventObjective,
+  level: number
+): { exp: number; ryo: number; fragments: number } {
+  const pct = eventRewardBonusPct(level);
+  const scale = (n: number) => Math.round((n * (100 + pct)) / 100);
+  return {
+    exp: scale(objective.rewards.exp),
+    ryo: scale(objective.rewards.ryo),
+    fragments: scale(objective.rewards.fragments),
   };
 }

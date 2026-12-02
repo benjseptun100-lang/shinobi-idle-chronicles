@@ -90,8 +90,9 @@ import {
   type StreakReward,
 } from "../lib/streak.ts";
 import {
+  activeEventFor,
   claimEventQuest,
-  eventFor,
+  eventObjectiveRewards,
   eventSsrBonus,
   rollEventQuest,
 } from "../lib/events.ts";
@@ -204,7 +205,7 @@ export function useGameProgress(): UseGameProgress {
       expPerHour: baseIdleRates(current.player).expPerHour * effects.idleExpMultiplier * vipIdleMultiplier(current.vip),
       ryoPerHour: baseIdleRates(current.player).ryoPerHour * effects.idleRyoMultiplier * vipIdleMultiplier(current.vip),
     };
-    const gains = computeIdleGains(current.player, rates, now, eventFor(now).bonuses);
+    const gains = computeIdleGains(current.player, rates, now, activeEventFor(now).bonuses);
     if (gains.exp > 0 || gains.ryo > 0) {
       const withExp = gainExp({ ...current.player, lastSeenAt: now }, gains.exp, prestigeExpBonusPct(current.prestige.seals)).state;
       const withRyo = addRyo(withExp, gains.ryo);
@@ -272,7 +273,7 @@ export function useGameProgress(): UseGameProgress {
           expPerHour: baseIdleRates(s.player).expPerHour * effects.idleExpMultiplier * vipIdleMultiplier(s.vip),
           ryoPerHour: baseIdleRates(s.player).ryoPerHour * effects.idleRyoMultiplier * vipIdleMultiplier(s.vip),
         };
-        const gains = computeIdleGains(s.player, rates, Date.now(), eventFor().bonuses);
+        const gains = computeIdleGains(s.player, rates, Date.now(), activeEventFor().bonuses);
         const leveled = gainExp(s.player, gains.exp, prestigeExpBonusPct(s.prestige.seals)).state;
         const player = addRyo({ ...leveled, lastSeenAt: Date.now() }, gains.ryo);
         const { quests } = recordQuestEvent(s.quests, "exp_cumule", gains.exp);
@@ -331,7 +332,7 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaResult | null = null;
         setSave((s) => {
           try {
-            const g = pullGacha(s.player, Math.random, false, eventSsrBonus(eventFor()));
+            const g = pullGacha(s.player, Math.random, false, eventSsrBonus(activeEventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", 1);
             return { ...s, player: g.state, quests };
@@ -346,7 +347,7 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaMultiResult | null = null;
         setSave((s) => {
           try {
-            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, false, eventSsrBonus(eventFor()));
+            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, false, eventSsrBonus(activeEventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", GACHA.MULTI_PULL_SIZE);
             return { ...s, player: g.state, quests };
@@ -361,7 +362,7 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaResult | null = null;
         setSave((s) => {
           try {
-            const g = pullGacha(s.player, Math.random, true, eventSsrBonus(eventFor()));
+            const g = pullGacha(s.player, Math.random, true, eventSsrBonus(activeEventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", 1);
             return { ...s, player: g.state, quests };
@@ -376,7 +377,7 @@ export function useGameProgress(): UseGameProgress {
         let result: GachaMultiResult | null = null;
         setSave((s) => {
           try {
-            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, true, eventSsrBonus(eventFor()));
+            const g = pullMultiGacha(s.player, GACHA.MULTI_PULL_SIZE, Math.random, true, eventSsrBonus(activeEventFor()));
             result = g;
             const { quests } = recordQuestEvent(s.quests, "invocations", GACHA.MULTI_PULL_SIZE);
             return { ...s, player: g.state, quests };
@@ -512,12 +513,13 @@ export function useGameProgress(): UseGameProgress {
           try {
             const now = Date.now();
             const eq = rollEventQuest(s.eventQuest, s.quests.counters.victoires, now);
-            const event = eventFor(now);
+            const event = activeEventFor(now);
             const eventQuest = claimEventQuest(event, eq, s.quests.counters.victoires, now);
-            const { state: leveled } = gainExp(s.player, event.objective.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
-            const withRyo = addRyo(leveled, event.objective.rewards.ryo);
-            const player = addFragments(withRyo, event.objective.rewards.fragments);
-            rewards = event.objective.rewards;
+            const objectiveRewards = eventObjectiveRewards(event.objective, s.player.level);
+            const { state: leveled } = gainExp(s.player, objectiveRewards.exp, prestigeExpBonusPct(s.prestige.seals));
+            const withRyo = addRyo(leveled, objectiveRewards.ryo);
+            const player = addFragments(withRyo, objectiveRewards.fragments);
+            rewards = objectiveRewards;
             return { ...s, player, eventQuest };
           } catch {
             return s;
@@ -789,7 +791,7 @@ export function useGameProgress(): UseGameProgress {
         setSave((s) => {
           try {
             const mission = findMission(missionId);
-            const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, eventFor().bonuses);
+            const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, activeEventFor().bonuses);
             rewards = r;
             const { state: player } = gainExp(s.player, r.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(player, r.ryo);

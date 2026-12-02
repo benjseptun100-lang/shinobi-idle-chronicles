@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeEventFor,
   EVENT_POOL,
   eventEndsAt,
   eventExpMultiplier,
   eventFor,
+  eventObjectiveRewards,
   eventRyoMultiplier,
   eventSsrBonus,
   msUntilEventEnd,
+  specialEventActive,
 } from "../lib/events.ts";
 import { computeIdleGains, createDefaultState, pullGacha } from "../lib/game.ts";
 import { findMission, missionRewards } from "../lib/combat.ts";
@@ -61,5 +64,27 @@ describe("événement hebdomadaire", () => {
     expect(base.outcome.kind === "ninja" && base.outcome.ninja.rarity).toBe("SR");
     const boosted = pullGacha(rich, roll035, false, 0.02);
     expect(boosted.outcome.kind === "ninja" && boosted.outcome.ninja.rarity).toBe("SSR");
+  });
+});
+
+describe("récompenses d'objectif évolutives et convergence de fin de mois", () => {
+  it("indexe la récompense d'objectif sur le rang du joueur", () => {
+    const obj = { amount: 10, rewards: { exp: 800, ryo: 800, fragments: 30 } };
+    expect(eventObjectiveRewards(obj, 1)).toEqual(obj.rewards);
+    expect(eventObjectiveRewards(obj, 20)).toEqual({ exp: 1160, ryo: 1160, fragments: 44 });
+    expect(eventObjectiveRewards(obj, 40)).toEqual({ exp: 1400, ryo: 1400, fragments: 53 });
+  });
+
+  it("amplifie l'événement hebdomadaire les trois derniers jours du mois", () => {
+    const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+    const jan29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+    expect(specialEventActive(jan28)).toBe(false);
+    expect(specialEventActive(jan29)).toBe(true);
+    expect(activeEventFor(jan28)).toBe(eventFor(jan28));
+    const merged = activeEventFor(jan29);
+    const weekly = eventFor(jan29);
+    expect(merged.id).toBe(weekly.id);
+    expect(merged.bonuses.expPct).toBe((weekly.bonuses.expPct ?? 0) + 30);
+    expect(merged.bonuses.ssrPct).toBe((weekly.bonuses.ssrPct ?? 0) + 2);
   });
 });

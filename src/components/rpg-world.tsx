@@ -18,10 +18,13 @@ import {
   STREAK_REWARDS,
 } from "../lib/streak.ts";
 import {
-  eventFor,
+  activeEventFor,
+  eventObjectiveRewards,
   eventQuestProgress,
-  msUntilEventEnd,
+  eventRewardBonusPct,
+  msUntilActiveEventEnd,
   rollEventQuest,
+  specialEventActive,
 } from "../lib/events.ts";
 import { weekKeyOf } from "../lib/guild-quest.ts";
 import {
@@ -71,8 +74,12 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const streakClaimable = canClaimStreak(streak, now);
   const cycleLen = STREAK_REWARDS.length;
   const streakDayInCycle = ((streak.count - 1) % cycleLen + cycleLen) % cycleLen + 1;
-  const event = eventFor(now);
-  const eventDaysLeft = Math.max(1, Math.ceil(msUntilEventEnd(now) / 86_400_000));
+  const event = activeEventFor(now);
+  const eventDaysLeft = Math.max(1, Math.ceil(msUntilActiveEventEnd(now) / 86_400_000));
+  const eventFinDeMois = specialEventActive(now);
+  const eventObjRewards = eventObjectiveRewards(event.objective, save.player.level);
+  const eventRank = rankForLevel(save.player.level);
+  const eventRankPct = eventRewardBonusPct(save.player.level);
   const eventQuest = rollEventQuest(save.eventQuest, save.quests.counters.victoires, now);
   const eventObjDone = eventQuestProgress(event, eventQuest, save.quests.counters.victoires);
   const eventObjClaimable = eventObjDone >= event.objective.amount && !eventQuest.claimed;
@@ -319,7 +326,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
             </div>
             <p className="mt-1 text-xs text-slate-400">{event.description}</p>
             <p className="mt-1 text-[11px] text-slate-500">
-              Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} (fin de la semaine ISO).
+              Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} ({eventFinDeMois ? "fin du mois" : "fin de la semaine ISO"}).
             </p>
             <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
               <div className="flex items-baseline justify-between">
@@ -335,7 +342,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                 />
               </div>
               <p className="mt-2 text-[11px] text-slate-400">
-                Récompense : +{formatNumber(event.objective.rewards.exp)} exp, +{formatNumber(event.objective.rewards.ryo)} ryō, +{formatNumber(event.objective.rewards.fragments)} fragments.
+                Récompense de rang {eventRank.name} (+{eventRankPct} %) : +{formatNumber(eventObjRewards.exp)} exp, +{formatNumber(eventObjRewards.ryo)} ryō, +{formatNumber(eventObjRewards.fragments)} fragments.
               </p>
               {eventQuest.claimed ? (
                 <p className="mt-2 text-[11px] font-semibold text-emerald-400">Récompense de la semaine réclamée.</p>

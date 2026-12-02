@@ -8,13 +8,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  activeEventFor,
   claimEventQuest,
   createEventQuestState,
   eventFor,
+  eventObjectiveRewards,
   eventQuestProgress,
+  eventRewardBonusPct,
   EVENT_POOL,
+  msUntilActiveEventEnd,
+  msUntilEventEnd,
   normalizeEventQuest,
   rollEventQuest,
+  specialEventActive,
 } from "../src/lib/events.ts";
 import { weekKeyOf } from "../src/lib/guild-quest.ts";
 import { createDefaultSave, deserialize, serialize } from "../src/lib/game-save.ts";
@@ -141,4 +147,59 @@ test("persistance : eventQuest vierge par défaut, aller-retour serialize/deseri
   assert.equal(nextWeek.eventQuest.weekKey, weekKeyOf(now + 7 * DAY));
   assert.equal(nextWeek.eventQuest.baseVictories, save.quests.counters.victoires);
   assert.equal(nextWeek.eventQuest.claimed, false);
+});
+
+test("récompenses évolutives : bonus par rang, arrondi entier", () => {
+  // paliers de rang : Aspirant 1, Genin 5, Chūnin 12, Jōnin 20, Anbu 28, Kage 40
+  assert.equal(eventRewardBonusPct(1), 0);
+  assert.equal(eventRewardBonusPct(4), 0);
+  assert.equal(eventRewardBonusPct(5), 15);
+  assert.equal(eventRewardBonusPct(12), 30);
+  assert.equal(eventRewardBonusPct(20), 45);
+  assert.equal(eventRewardBonusPct(28), 60);
+  assert.equal(eventRewardBonusPct(40), 75);
+
+  const obj = { amount: 10, rewards: { exp: 800, ryo: 800, fragments: 30 } };
+  // Aspirant : récompenses de base intactes
+  assert.deepEqual(eventObjectiveRewards(obj, 1), obj.rewards);
+  // Jōnin (+45 %) : 800 -> 1160, 30 -> 44
+  assert.deepEqual(eventObjectiveRewards(obj, 20), { exp: 1160, ryo: 1160, fragments: 44 });
+  // Kage (+75 %) : 800 -> 1400, 30 -> 53
+  assert.deepEqual(eventObjectiveRewards(obj, 40), { exp: 1400, ryo: 1400, fragments: 53 });
+});
+
+test("convergence de fin de mois : fenêtre des trois derniers jours", () => {
+  // janvier 2026 : 31 jours, fenêtre = 29, 30, 31 janvier
+  const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+  const jan29 = new Date(2026, 0, 29, 0, 0, 0).getTime();
+  const jan31 = new Date(2026, 0, 31, 23, 0, 0).getTime();
+  const feb1 = new Date(2026, 1, 1, 0, 0, 0).getTime();
+  assert.equal(specialEventActive(jan28), false);
+  assert.equal(specialEventActive(jan29), true);
+  assert.equal(specialEventActive(jan31), true);
+  assert.equal(specialEventActive(feb1), false);
+
+  // hors fenêtre : l'événement actif est l'événement hebdomadaire tel quel
+  assert.equal(activeEventFor(jan28), eventFor(jan28));
+  assert.equal(msUntilActiveEventEnd(jan28), msUntilEventEnd(jan28));
+});
+
+test("convergence de fin de mois : fusion des bonus, objectif préservé", () => {
+  const jan29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+  const weekly = eventFor(jan29);
+  const merged = activeEventFor(jan29);
+  assert.equal(merged.id, weekly.id, "identifiant hebdomadaire préservé");
+  assert.deepEqual(merged.objective, weekly.objective);
+  assert.ok(merged.name.includes("Convergence"));
+  assert.equal(merged.bonuses.expPct, (weekly.bonuses.expPct ?? 0) + 30);
+  assert.equal(merged.bonuses.ryoPct, (weekly.bonuses.ryoPct ?? 0) + 30);
+  assert.equal(merged.bonuses.fragmentsPct, (weekly.bonuses.fragmentsPct ?? 0) + 30);
+  assert.equal(merged.bonuses.ssrPct, (weekly.bonuses.ssrPct ?? 0) + 2);
+  // compte à rebours : fin du mois pendant la convergence
+  assert.equal(msUntilActiveEventEnd(jan29), new Date(2026, 1, 1, 0, 0, 0).getTime() - jan29);
+
+  // l'objectif hebdomadaire reste réclamable avec l'événement fusionné
+  const st = createEventQuestState(jan29);
+  const done = claimEventQuest(merged, st, merged.objective.amount, jan29);
+  assert.equal(done.claimed, true);
 });
