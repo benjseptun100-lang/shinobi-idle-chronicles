@@ -16,6 +16,7 @@ import {
   eventObjectiveRewards,
   eventQuestProgress,
   eventRewardBonusPct,
+  eventStats,
   EVENT_POOL,
   msUntilActiveEventEnd,
   msUntilEventEnd,
@@ -52,6 +53,13 @@ import {
 import { createQuestProgress, recordQuestEvent } from "../src/lib/rpg.ts";
 import { createDefaultState } from "../src/lib/game.ts";
 import { weekKeyOf } from "../src/lib/guild-quest.ts";
+import {
+  applyTheme,
+  getThemePref,
+  nextThemePref,
+  resolveTheme,
+  setThemePref,
+} from "../src/lib/theme.ts";
 import { createDefaultSave, deserialize, serialize } from "../src/lib/game-save.ts";
 
 const DAY = 86_400_000;
@@ -490,4 +498,71 @@ test("rappels locaux : approche puis ouverture de la Convergence", () => {
   assert.equal(steady.reminders.length, 0);
   // point d'entrée navigateur : no-op sans window, sans erreur
   checkEventReminders(t29);
+});
+
+test("thème : préférences, résolution et cycle sans navigateur", () => {
+  assert.equal(getThemePref(), "auto", "préférence automatique par défaut");
+  setThemePref("light");
+  setThemePref("dark");
+  setThemePref("auto");
+  assert.equal(resolveTheme("light"), "light");
+  assert.equal(resolveTheme("dark"), "dark");
+  // sans navigateur, le système est réputé sombre
+  assert.equal(resolveTheme("auto"), "dark");
+  assert.equal(applyTheme("light"), "light");
+  assert.equal(applyTheme("auto"), "dark");
+  // cycle : auto, clair, sombre, puis de nouveau auto
+  assert.equal(nextThemePref("auto"), "light");
+  assert.equal(nextThemePref("light"), "dark");
+  assert.equal(nextThemePref("dark"), "auto");
+});
+
+test("statistiques d'événements : total, meilleur événement et série hebdomadaire", () => {
+  const now = new Date(2026, 1, 10, 12, 0, 0).getTime();
+  const week = (offset: number) => weekKeyOf(now - offset * 7 * 86_400_000);
+  const history = { "evt-brasier": 3, "evt-dragon": 3 };
+  const claims = { [week(0)]: 2, [week(1)]: 1, [week(3)]: 3 };
+  const stats = eventStats(history, claims, now);
+  assert.equal(stats.totalClaims, 6);
+  // égalité : le premier du basson l'emporte (parcours déterministe)
+  assert.equal(stats.bestEventId, "evt-brasier");
+  assert.equal(stats.bestEventClaims, 3);
+  assert.equal(stats.weekly.length, 8);
+  assert.equal(stats.weekly[7].week, week(0));
+  assert.equal(stats.weekly[7].claims, 2);
+  assert.equal(stats.weekly[6].claims, 1);
+  assert.equal(stats.weekly[5].claims, 0, "semaine sans réclamation");
+  assert.equal(stats.weekly[4].claims, 3);
+  // 4 semaines actives (de la plus ancienne réclamation à la semaine courante), 3 avec réclamation
+  assert.equal(stats.weeksActive, 4);
+  assert.equal(stats.participationPct, 75);
+  // historique vide : aucun meilleur événement, aucune participation
+  const empty = eventStats({}, {}, now);
+  assert.equal(empty.totalClaims, 0);
+  assert.equal(empty.bestEventId, null);
+  assert.equal(empty.weeksActive, 0);
+  assert.equal(empty.participationPct, 0);
+  assert.ok(empty.weekly.every((w) => w.claims === 0));
+});
+
+test("journal hebdomadaire : persistance et normalisation", () => {
+  const save = createDefaultSave(W0);
+  assert.deepEqual(save.eventClaimsByWeek, {});
+  // aller-retour avec un journal
+  const now = new Date(2026, 1, 10, 12, 0, 0).getTime();
+  const log = { [weekKeyOf(now)]: 2, [weekKeyOf(now - 7 * 86_400_000)]: 1 };
+  const withLog = { ...save, eventClaimsByWeek: log };
+  const back = deserialize(serialize(withLog), W0);
+  assert.deepEqual(back.eventClaimsByWeek, log);
+  // sauvegarde ancienne sans le champ : journal vide, sans perte
+  const parsed = JSON.parse(serialize(withLog)) as Record<string, unknown>;
+  delete parsed.eventClaimsByWeek;
+  const migrated = deserialize(JSON.stringify(parsed), W0);
+  assert.deepEqual(migrated.eventClaimsByWeek, {});
+  // valeurs aberrantes ignorées
+  const junk = deserialize(
+    JSON.stringify({ ...JSON.parse(serialize(withLog)), eventClaimsByWeek: { "2026-W07": -2, foo: "bar", "2026-W08": 2.7 } }),
+    W0
+  );
+  assert.deepEqual(junk.eventClaimsByWeek, { "2026-W08": 2 });
 });

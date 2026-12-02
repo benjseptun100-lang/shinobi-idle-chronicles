@@ -44,6 +44,7 @@ import {
   claimGuildQuest,
   guildQuestFor,
   rollGuildQuest,
+  weekKeyOf,
 } from "../lib/guild-quest.ts";
 import {
   buildingObjective,
@@ -564,8 +565,13 @@ export function useGameProgress(): UseGameProgress {
               ...s.eventHistory,
               [event.id]: (s.eventHistory[event.id] ?? 0) + 1,
             };
+            const weekKey = weekKeyOf(now);
+            const eventClaimsByWeek = {
+              ...s.eventClaimsByWeek,
+              [weekKey]: (s.eventClaimsByWeek[weekKey] ?? 0) + 1,
+            };
             rewards = objectiveRewards;
-            return { ...s, player, quests, achievements, eventQuest, eventHistory };
+            return { ...s, player, quests, achievements, eventQuest, eventHistory, eventClaimsByWeek };
           } catch {
             return s;
           }

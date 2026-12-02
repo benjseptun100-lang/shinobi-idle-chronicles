@@ -11,6 +11,7 @@ import {
   eventObjectiveRewards,
   eventQuestProgress,
   eventRewardBonusPct,
+  eventStats,
   FIN_DE_MOIS_EVENT,
   msUntilActiveEventEnd,
   rollEventQuest,
@@ -58,6 +59,10 @@ export default function EventsPanel({ game }: { game: UseGameProgress }) {
     .map(([id, count]) => ({ event: EVENT_POOL.find((e) => e.id === id), count }))
     .filter((x) => x.event !== undefined && x.count > 0)
     .sort((a, b) => b.count - a.count);
+
+  const stats = eventStats(save.eventHistory, save.eventClaimsByWeek, now);
+  const bestEvent = stats.bestEventId !== null ? EVENT_POOL.find((e) => e.id === stats.bestEventId) ?? null : null;
+  const maxWeekly = Math.max(1, ...stats.weekly.map((w) => w.claims));
 
   const eventAchievements = ACHIEVEMENTS.filter((a) => EVENT_ACHIEVEMENT_IDS.includes(a.id));
 
@@ -193,6 +198,65 @@ export default function EventsPanel({ game }: { game: UseGameProgress }) {
             Aucun objectif réclamé pour l'instant. Les événements vécus apparaîtront ici.
           </p>
         )}
+      </section>
+
+      {/* Statistiques des événements */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <h3 className="text-sm font-semibold text-slate-200">Statistiques des événements</h3>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl border border-slate-800 bg-slate-800/50 p-2">
+            <p className="text-lg font-bold text-amber-300">{formatNumber(stats.totalClaims)}</p>
+            <p className="text-[10px] text-slate-400">objectifs réclamés</p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-800/50 p-2">
+            <p className="text-lg font-bold text-emerald-400">{stats.participationPct} %</p>
+            <p className="text-[10px] text-slate-400">
+              participation ({stats.weeksActive > 0 ? `${stats.weeksActive} sem.` : "—"})
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-800/50 p-2">
+            <p className="text-lg font-bold text-sky-300">
+              {bestEvent ? `${bestEvent.icon} ×${stats.bestEventClaims}` : "—"}
+            </p>
+            <p className="text-[10px] text-slate-400">
+              {bestEvent ? bestEvent.name.replace("Semaine ", "") : "meilleur événement"}
+            </p>
+          </div>
+        </div>
+        <svg
+          viewBox="0 0 320 96"
+          className="mt-3 w-full"
+          role="img"
+          aria-label="Objectifs d'événement réclamés par semaine ISO"
+        >
+          {stats.weekly.map((w, i) => {
+            const barH = Math.round((w.claims / maxWeekly) * 56);
+            return (
+              <g key={w.week}>
+                <rect
+                  x={i * 40 + 8}
+                  y={64 - barH}
+                  width={24}
+                  height={Math.max(2, barH)}
+                  rx={3}
+                  fill={w.claims > 0 ? "#fbbf24" : "#334155"}
+                />
+                {w.claims > 0 ? (
+                  <text x={i * 40 + 20} y={60 - barH} textAnchor="middle" fontSize={8} fill="#fbbf24">
+                    {w.claims}
+                  </text>
+                ) : null}
+                <text x={i * 40 + 20} y={78} textAnchor="middle" fontSize={8} fill="#94a3b8">
+                  {w.week.slice(5)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+        <p className="text-[10px] text-slate-500">
+          Objectifs réclamés par semaine ISO (huit dernières semaines). Le taux de participation compte les semaines
+          avec au moins une réclamation depuis votre première réclamation.
+        </p>
       </section>
 
       {/* Succès liés aux événements */}

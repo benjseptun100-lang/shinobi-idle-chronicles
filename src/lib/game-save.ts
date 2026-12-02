@@ -171,6 +171,9 @@ export const eventQuestStateSchema = z.object({
 /** Historique des événements : identifiant -> objectifs réclamés. */
 export const eventHistorySchema = z.record(z.string(), z.number().int().min(0));
 
+/** Objectifs réclamés par semaine ISO : clé « AAAA-Www » -> réclamations. */
+export const eventClaimsByWeekSchema = z.record(z.string(), z.number().int().min(0));
+
 export const prestigeStateSchema = z.object({
   /** Sceaux du Kage cumulés (Éveil du Kage). */
   seals: z.number().int().min(0),
@@ -204,6 +207,7 @@ export const saveSchema = z.object({
   prestige: prestigeStateSchema,
   eventQuest: eventQuestStateSchema,
   eventHistory: eventHistorySchema,
+  eventClaimsByWeek: eventClaimsByWeekSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -261,6 +265,8 @@ export interface FullSave {
   eventQuest: EventQuestState;
   /** Historique des événements : identifiant -> objectifs réclamés. */
   eventHistory: Record<string, number>;
+  /** Objectifs réclamés par semaine ISO (statistiques d'événements). */
+  eventClaimsByWeek: Record<string, number>;
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +293,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     prestige: createPrestigeState(),
     eventQuest: createEventQuestState(now),
     eventHistory: {},
+    eventClaimsByWeek: {},
   };
 }
 
@@ -314,6 +321,7 @@ export function serialize(save: FullSave): string {
     prestige: save.prestige,
     eventQuest: save.eventQuest,
     eventHistory: save.eventHistory,
+    eventClaimsByWeek: save.eventClaimsByWeek,
   });
 }
 
@@ -511,6 +519,15 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     }
   }
 
+  // Objectifs réclamés par semaine ISO (entiers positifs).
+  const eventClaimsByWeek: Record<string, number> = {};
+  const claimsByWeekRaw = (candidate.eventClaimsByWeek ?? {}) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(claimsByWeekRaw)) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+      eventClaimsByWeek[k] = Math.floor(v);
+    }
+  }
+
   const save: FullSave = {
     player,
     quests,
@@ -530,6 +547,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     prestige,
     eventQuest,
     eventHistory,
+    eventClaimsByWeek,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -548,6 +566,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     prestige: save.prestige,
     eventQuest: save.eventQuest,
     eventHistory: save.eventHistory,
+    eventClaimsByWeek: save.eventClaimsByWeek,
   });
   return check.success ? save : def;
 }

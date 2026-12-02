@@ -16,6 +16,13 @@ import {
   stopAmbient,
 } from "./lib/ambient.ts";
 import {
+  applyTheme,
+  getThemePref,
+  nextThemePref,
+  setThemePref,
+  type ThemePref,
+} from "./lib/theme.ts";
+import {
   checkEventReminders,
   notifEnabled,
   notifPermission,
@@ -325,6 +332,7 @@ export default function App() {
   const [sfxOn, setSfxOn] = useState(sfxEnabled());
   const [notifOn, setNotifOn] = useState(notifEnabled());
   const [notifPerm, setNotifPerm] = useState(notifPermission());
+  const [themePref, setThemePrefState] = useState<ThemePref>(getThemePref());
 
   // Geste utilisateur unique : débloque le contexte audio (politique d'autoplay).
   useEffect(() => {
@@ -332,6 +340,18 @@ export default function App() {
     window.addEventListener("pointerdown", prime, { once: true });
     return () => window.removeEventListener("pointerdown", prime);
   }, []);
+
+  // Thème : application immédiate, puis suivi du système en mode auto.
+  useEffect(() => {
+    applyTheme(themePref);
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (themePref === "auto") applyTheme("auto");
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [themePref]);
 
   // Rappels locaux : contrôle immédiat puis toutes les 60 secondes.
   useEffect(() => {
@@ -355,6 +375,32 @@ export default function App() {
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-400">L'Ombre contre le monde shinobi</span>
+            <button
+              type="button"
+              onClick={() => {
+                const pref = nextThemePref(themePref);
+                setThemePref(pref);
+                setThemePrefState(pref);
+                applyTheme(pref);
+              }}
+              className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-slate-300 transition-colors hover:border-amber-500/60 hover:text-amber-300"
+              aria-label={
+                themePref === "auto"
+                  ? "Thème automatique (système)"
+                  : themePref === "light"
+                    ? "Thème clair"
+                    : "Thème sombre"
+              }
+              title={
+                themePref === "auto"
+                  ? "Thème automatique : suit la préférence du système"
+                  : themePref === "light"
+                    ? "Thème clair activé"
+                    : "Thème sombre activé"
+              }
+            >
+              {themePref === "auto" ? "🌗" : themePref === "light" ? "☀️" : "🌙"}
+            </button>
             <button
               type="button"
               onClick={async () => {

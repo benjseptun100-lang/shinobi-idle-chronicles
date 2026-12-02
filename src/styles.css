@@ -63,3 +63,82 @@
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Mode clair : remap de la palette sombre vers une palette claire.    */
+/* Les utilitaires Tailwind sont générés dans une couche ; ces règles   */
+/* non superposées prennent le dessus quand la classe `light` est     */
+/* posée sur l'élément racine par src/lib/theme.ts.                    */
+/* ------------------------------------------------------------------ */
+
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Fonds neutres. */
+html.light .bg-slate-950 { background-color: #e2e8f0; }
+html.light .bg-slate-950\/80 { background-color: rgba(226, 232, 240, 0.92); }
+html.light .bg-slate-950\/60 { background-color: rgba(226, 232, 240, 0.75); }
+html.light .bg-slate-900 { background-color: #f8fafc; }
+html.light .bg-slate-900\/60 { background-color: rgba(248, 250, 252, 0.9); }
+html.light .bg-slate-900\/40 { background-color: rgba(248, 250, 252, 0.75); }
+html.light .bg-slate-800 { background-color: #ffffff; }
+html.light .bg-slate-800\/80 { background-color: rgba(255, 255, 255, 0.92); }
+html.light .bg-slate-800\/70 { background-color: rgba(255, 255, 255, 0.88); }
+html.light .bg-slate-800\/60 { background-color: rgba(255, 255, 255, 0.85); }
+html.light .bg-slate-800\/50 { background-color: rgba(255, 255, 255, 0.8); }
+html.light .bg-slate-800\/40 { background-color: rgba(255, 255, 255, 0.7); }
+html.light .bg-slate-700 { background-color: #e2e8f0; }
+html.light .bg-slate-700\/60 { background-color: rgba(226, 232, 240, 0.8); }
+html.light .bg-slate-700\/30 { background-color: rgba(226, 232, 240, 0.6); }
+html.light .bg-slate-600 { background-color: #cbd5e1; }
+html.light .bg-slate-500 { background-color: #94a3b8; }
+
+/* Textes neutres : assombris pour rester lisibles sur fond clair. */
+html.light .text-slate-100 { color: #0f172a; }
+html.light .text-slate-200 { color: #1e293b; }
+html.light .text-slate-300 { color: #334155; }
+html.light .text-slate-400 { color: #475569; }
+html.light .text-slate-400\/80 { color: rgba(71, 85, 105, 0.85); }
+html.light .text-slate-500 { color: #64748b; }
+html.light .text-slate-600 { color: #475569; }
+
+/* Bordures et anneaux neutres. */
+html.light .border-slate-800 { border-color: #cbd5e1; }
+html.light .border-slate-700 { border-color: #cbd5e1; }
+html.light .ring-slate-700 { --tw-ring-color: #cbd5e1; }
+html.light .ring-slate-700\/50 { --tw-ring-color: rgba(203, 213, 225, 0.6); }
+html.light .ring-slate-600\/60 { --tw-ring-color: rgba(203, 213, 225, 0.7); }
+
+/* Accents : les teintes claires deviennent des teintes foncées lisibles. */
+html.light .text-amber-300 { color: #b45309; }
+html.light .text-amber-200 { color: #92400e; }
+html.light .text-amber-400 { color: #b45309; }
+html.light .text-emerald-400 { color: #047857; }
+html.light .text-emerald-300 { color: #047857; }
+html.light .text-rose-400 { color: #be123c; }
+html.light .text-rose-300 { color: #be123c; }
+html.light .text-sky-300 { color: #0369a1; }
+html.light .text-sky-200 { color: #0369a1; }
+html.light .text-fuchsia-300 { color: #a21caf; }
+html.light .text-fuchsia-300\/80 { color: rgba(162, 28, 175, 0.85); }
+html.light .text-fuchsia-200 { color: #86198f; }
+html.light .text-orange-300 { color: #c2410c; }
+
+/* Survol des éléments neutres. */
+html.light .hover\:bg-slate-800:hover { background-color: #f1f5f9; }
+html.light .hover\:bg-slate-800\/40:hover { background-color: rgba(241, 245, 249, 0.7); }
+html.light .hover\:bg-slate-700:hover { background-color: #cbd5e1; }
+html.light .hover\:bg-slate-600:hover { background-color: #cbd5e1; }
+html.light .hover\:text-slate-200:hover { color: #1e293b; }
+html.light .hover\:text-amber-300:hover { color: #b45309; }
+
+/* Dégradés sombres devenus clairs. */
+html.light .to-slate-900\/60 { --tw-gradient-to: rgba(248, 250, 252, 0.9); }
+html.light .from-orange-950\/50 { --tw-gradient-from: rgba(255, 247, 237, 0.7); }
+html.light .bg-fuchsia-950\/40 { background-color: rgba(253, 244, 255, 0.8); }

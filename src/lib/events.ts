@@ -379,3 +379,65 @@ export function eventObjectiveRewards(
     fragments: scale(objective.rewards.fragments),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Statistiques d'événements (écran dédié de l'onglet Événements)
+// ---------------------------------------------------------------------------
+
+/** Statistiques d'événements dérivées de l'historique persistant. */
+export interface EventStats {
+  /** Objectifs réclamés au total, tous événements confondus. */
+  totalClaims: number;
+  /** Événement le plus réclamé (null si aucun objectif réclamé). */
+  bestEventId: string | null;
+  /** Objectifs réclamés pour le meilleur événement. */
+  bestEventClaims: number;
+  /** Série chronologique des N dernières semaines ISO (la dernière est la semaine courante). */
+  weekly: { week: string; claims: number }[];
+  /** Semaines écoulées depuis la première réclamation (0 si aucune). */
+  weeksActive: number;
+  /** Taux de participation : semaines avec réclamation sur semaines actives. */
+  participationPct: number;
+}
+
+/**
+ * Statistiques d'événements : total, meilleur événement, série hebdomadaire
+ * des objectifs réclamés et taux de participation depuis la première
+ * réclamation. Pur et testable.
+ */
+export function eventStats(
+  eventHistory: Record<string, number>,
+  claimsByWeek: Record<string, number>,
+  now = Date.now(),
+  weeks = 8
+): EventStats {
+  let totalClaims = 0;
+  for (const v of Object.values(eventHistory)) {
+    totalClaims += Math.max(0, Math.floor(v));
+  }
+  // Meilleur événement : parcours du bassin pour un résultat déterministe.
+  let bestEventId: string | null = null;
+  let bestEventClaims = 0;
+  for (const e of EVENT_POOL) {
+    const claims = Math.max(0, Math.floor(eventHistory[e.id] ?? 0));
+    if (claims > bestEventClaims) {
+      bestEventId = e.id;
+      bestEventClaims = claims;
+    }
+  }
+  // Série des N dernières semaines ISO (7 jours de moins par cran arrière).
+  const weekly: { week: string; claims: number }[] = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const week = weekKeyOf(now - i * 7 * 86_400_000);
+    weekly.push({ week, claims: Math.max(0, Math.floor(claimsByWeek[week] ?? 0)) });
+  }
+  // Semaines actives : de la plus ancienne réclamation à la semaine courante.
+  let weeksActive = 0;
+  const earliest = weekly.find((w) => w.claims > 0);
+  if (earliest) {
+    weeksActive = weekly.filter((w) => w.week >= earliest.week).length;
+  }
+  const weeksWithClaim = weekly.filter((w) => w.claims > 0).length;
+  const participationPct = weeksActive > 0 ? Math.floor((weeksWithClaim / weeksActive) * 100) : 0;
+  return { totalClaims, bestEventId, bestEventClaims, weekly, weeksActive, participationPct };
+}
