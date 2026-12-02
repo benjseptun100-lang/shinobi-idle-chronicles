@@ -27,6 +27,8 @@ import {
   msUntilSpecialEventStart,
   rollEventQuest,
   specialEventActive,
+  upcomingConvergenceWindows,
+  upcomingEventWindows,
 } from "../lib/events.ts";
 import { weekKeyOf } from "../lib/guild-quest.ts";
 import {
@@ -84,6 +86,10 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
     convergenceInMs === null ? null : Math.max(1, Math.ceil(convergenceInMs / 86_400_000));
   const convergenceAnnounce =
     !eventFinDeMois && convergenceInMs !== null && convergenceInMs <= 7 * 86_400_000;
+  const calendarWindows = upcomingEventWindows(now, 4);
+  const calendarConvergences = upcomingConvergenceWindows(now, 2);
+  const fmtDay = (t: number) =>
+    new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   const eventObjRewards = eventObjectiveRewards(event.objective, save.player.level);
   const eventRank = rankForLevel(save.player.level);
   const eventRankPct = eventRewardBonusPct(save.player.level);
@@ -372,6 +378,32 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                   Remportez des missions pour progresser. Le compteur repart à zéro à la prochaine semaine ISO.
                 </p>
               )}
+            </div>
+            <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-medium text-slate-300">Calendrier lunaire</span>
+                <span className="text-[11px] text-slate-500">semaines ISO à venir</span>
+              </div>
+              <ul className="mt-2 space-y-1">
+                {calendarWindows.map((w2, i) => (
+                  <li key={w2.event.id + w2.start} className="flex items-baseline justify-between text-[11px]">
+                    <span className="text-slate-300">
+                      {w2.event.icon} {w2.event.name}
+                      {i === 0 ? " (en cours)" : ""}
+                    </span>
+                    <span className="text-slate-500">
+                      du {fmtDay(w2.start)} au {fmtDay(w2.end - 86_400_000)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 border-t border-fuchsia-500/10 pt-2">
+                {calendarConvergences.map((cw) => (
+                  <p key={cw.start} className="text-[11px] text-fuchsia-300/70">
+                    {FIN_DE_MOIS_EVENT.icon} Convergence : du {fmtDay(cw.start)} au {fmtDay(cw.end - 86_400_000)}
+                  </p>
+                ))}
+              </div>
             </div>
           </div>
           {/* Série de connexion */}

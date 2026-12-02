@@ -7,6 +7,7 @@
 
 import type { UseGameProgress } from "../hooks/use-game-progress.ts";
 import { rankForLevel } from "../lib/rpg.ts";
+import { EVENT_POOL } from "../lib/events.ts";
 import { MINI_GAMES } from "../lib/mini-games.ts";
 import { SAMPLE_GUILDS } from "../lib/guilds.ts";
 
@@ -38,6 +39,13 @@ export default function CareerStats({ game }: { game: UseGameProgress }) {
   const guild = save.guild
     ? SAMPLE_GUILDS.find((g) => g.id === save.guild?.guildId)
     : undefined;
+  const eventHistory = Object.entries(save.eventHistory)
+    .map(([id, count]) => ({
+      event: EVENT_POOL.find((e) => e.id === id),
+      count,
+    }))
+    .filter((x) => x.event !== undefined && x.count > 0)
+    .sort((a, b) => b.count - a.count);
 
   return (
     <div>
@@ -117,6 +125,24 @@ export default function CareerStats({ game }: { game: UseGameProgress }) {
           </div>
         ))}
       </div>
+
+      {eventHistory.length > 0 ? (
+        <>
+          <h4 className="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Historique des événements
+          </h4>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {eventHistory.map(({ event, count }) => (
+              <span
+                key={event!.id}
+                className="rounded-full border border-fuchsia-500/30 bg-fuchsia-950/40 px-2.5 py-1 text-xs text-slate-300"
+              >
+                {event!.icon} {event!.name} ×{count}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

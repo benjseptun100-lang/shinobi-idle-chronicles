@@ -219,6 +219,53 @@ export function msUntilActiveEventEnd(now = Date.now()): number {
 }
 
 // ---------------------------------------------------------------------------
+// Calendrier lunaire : fenêtres d'événements à venir
+// ---------------------------------------------------------------------------
+
+/** Fenêtre calendaire d'un événement hebdomadaire (semaine ISO). */
+export interface EventWindow {
+  event: WorldEvent;
+  start: number;
+  end: number;
+}
+
+/**
+ * Fenêtres des semaines ISO à venir, en commençant par la semaine courante.
+ * Chaque fenêtre couvre du lundi 00:00 au lundi suivant 00:00 (heure locale).
+ */
+export function upcomingEventWindows(now = Date.now(), count = 4): EventWindow[] {
+  const windows: EventWindow[] = [];
+  const currentEnd = eventEndsAt(now);
+  for (let i = 0; i < count; i++) {
+    const end = currentEnd + i * 7 * 86_400_000;
+    const start = end - 7 * 86_400_000;
+    windows.push({ event: eventFor(start + 86_400_000), start, end });
+  }
+  return windows;
+}
+
+/** Fenêtre de Convergence du Dernier Jour (trois derniers jours d'un mois). */
+export interface ConvergenceWindow {
+  start: number;
+  end: number;
+}
+
+/**
+ * Fenêtres de Convergence à venir, y compris celle en cours si elle est
+ * active. La première correspond à la fin du mois courant.
+ */
+export function upcomingConvergenceWindows(now = Date.now(), count = 2): ConvergenceWindow[] {
+  const windows: ConvergenceWindow[] = [];
+  const d = new Date(now);
+  for (let m = 0; windows.length < count && m < count + 2; m++) {
+    const end = new Date(d.getFullYear(), d.getMonth() + 1 + m, 1, 0, 0, 0).getTime();
+    const start = end - SPECIAL_EVENT_LAST_DAYS * 86_400_000;
+    if (end > now) windows.push({ start, end });
+  }
+  return windows;
+}
+
+// ---------------------------------------------------------------------------
 // Objectif hebdomadaire de l'événement
 // ---------------------------------------------------------------------------
 

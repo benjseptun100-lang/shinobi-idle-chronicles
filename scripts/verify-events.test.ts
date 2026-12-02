@@ -22,6 +22,8 @@ import {
   normalizeEventQuest,
   rollEventQuest,
   specialEventActive,
+  upcomingConvergenceWindows,
+  upcomingEventWindows,
 } from "../src/lib/events.ts";
 import {
   ACHIEVEMENTS,
@@ -276,4 +278,59 @@ test("compteurs d'événements : enregistrement et persistance", () => {
   const migrated = deserialize(JSON.stringify(parsed), W0);
   assert.equal(migrated.quests.counters.objectifs_evenement, 0);
   assert.equal(migrated.quests.counters.convergences, 0);
+});
+
+test("calendrier lunaire : fenêtres hebdomadaires consécutives et déterministes", () => {
+  const windows = upcomingEventWindows(W0, 4);
+  assert.equal(windows.length, 4);
+  // la première fenêtre est la semaine courante : lundi 5 janvier au lundi 12
+  assert.equal(new Date(windows[0].start).getDay(), 1);
+  assert.equal(windows[0].start, new Date(2026, 0, 5).getTime());
+  assert.equal(windows[0].end, new Date(2026, 0, 12).getTime());
+  // fenêtres consécutives d'une semaine, événements déterministes
+  for (let i = 0; i < windows.length; i++) {
+    assert.equal(windows[i].end - windows[i].start, 7 * 86_400_000);
+    if (i > 0) assert.equal(windows[i].start, windows[i - 1].end);
+    assert.equal(windows[i].event.id, eventFor(windows[i].start + 86_400_000).id);
+  }
+  // les quatre semaines couvrent quatre événements distincts de la rotation
+  assert.equal(new Set(windows.map((w2) => w2.event.id)).size, 4);
+});
+
+test("calendrier lunaire : fenêtres de Convergence à venir", () => {
+  // le 28 janvier (fenêtre non ouverte) : première fenêtre = 29-31 janvier
+  const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+  const fromJan = upcomingConvergenceWindows(jan28, 2);
+  assert.equal(fromJan.length, 2);
+  assert.equal(fromJan[0].start, new Date(2026, 0, 29).getTime());
+  assert.equal(fromJan[0].end, new Date(2026, 1, 1).getTime());
+  // deuxième fenêtre : trois derniers jours de février 2026 (28 jours)
+  assert.equal(fromJan[1].start, new Date(2026, 1, 26).getTime());
+  assert.equal(fromJan[1].end, new Date(2026, 2, 1).getTime());
+  // le 29 janvier (fenêtre active) : la fenêtre courante est bien incluse
+  const jan29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+  const active = upcomingConvergenceWindows(jan29, 2);
+  assert.equal(active[0].start, new Date(2026, 0, 29).getTime());
+  assert.ok(active[0].start <= jan29 && jan29 < active[0].end);
+});
+
+test("historique des événements : persistance et normalisation", () => {
+  const save = createDefaultSave(W0);
+  assert.deepEqual(save.eventHistory, {});
+  // aller-retour avec un historique
+  const history = { "evt-brasier": 3, "evt-dragon": 1 };
+  const withHistory = { ...save, eventHistory: history };
+  const back = deserialize(serialize(withHistory), W0);
+  assert.deepEqual(back.eventHistory, history);
+  // sauvegarde ancienne sans le champ : historique vide, sans perte
+  const parsed = JSON.parse(serialize(withHistory)) as Record<string, unknown>;
+  delete parsed.eventHistory;
+  const migrated = deserialize(JSON.stringify(parsed), W0);
+  assert.deepEqual(migrated.eventHistory, {});
+  // valeurs aberrantes ignorées
+  const junk = deserialize(
+    JSON.stringify({ ...JSON.parse(serialize(withHistory)), eventHistory: { "evt-brasier": -2, foo: "bar", "evt-dragon": 2.7 } }),
+    W0
+  );
+  assert.deepEqual(junk.eventHistory, { "evt-dragon": 2 });
 });

@@ -536,8 +536,12 @@ export function useGameProgress(): UseGameProgress {
               },
               s.achievements
             );
+            const eventHistory = {
+              ...s.eventHistory,
+              [event.id]: (s.eventHistory[event.id] ?? 0) + 1,
+            };
             rewards = objectiveRewards;
-            return { ...s, player, quests, achievements, eventQuest };
+            return { ...s, player, quests, achievements, eventQuest, eventHistory };
           } catch {
             return s;
           }

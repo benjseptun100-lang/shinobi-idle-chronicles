@@ -11,6 +11,8 @@ import {
   msUntilEventEnd,
   msUntilSpecialEventStart,
   specialEventActive,
+  upcomingConvergenceWindows,
+  upcomingEventWindows,
 } from "../lib/events.ts";
 import { computeIdleGains, createDefaultState, pullGacha } from "../lib/game.ts";
 import { findMission, missionRewards } from "../lib/combat.ts";
@@ -96,5 +98,23 @@ describe("annonce en amont de la Convergence", () => {
     const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
     expect(msUntilSpecialEventStart(jan29)).toBeNull();
     expect(msUntilSpecialEventStart(jan28)).toBe(43_200_000);
+  });
+});
+
+describe("calendrier lunaire", () => {
+  it("liste les semaines ISO à venir, fenêtre courante comprise", () => {
+    const windows = upcomingEventWindows(w0, 4);
+    expect(windows).toHaveLength(4);
+    expect(new Date(windows[0].start).getDay()).toBe(1);
+    expect(windows[0].end - windows[0].start).toBe(7 * 86_400_000);
+    expect(new Set(windows.map((w) => w.event.id)).size).toBe(4);
+  });
+
+  it("liste les fenêtres de Convergence à venir", () => {
+    const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+    const windows = upcomingConvergenceWindows(jan28, 2);
+    expect(windows[0].start).toBe(new Date(2026, 0, 29).getTime());
+    expect(windows[0].end).toBe(new Date(2026, 1, 1).getTime());
+    expect(windows[1].start).toBe(new Date(2026, 1, 26).getTime());
   });
 });

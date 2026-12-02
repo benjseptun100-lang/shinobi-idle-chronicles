@@ -168,6 +168,9 @@ export const eventQuestStateSchema = z.object({
   claimed: z.boolean(),
 });
 
+/** Historique des événements : identifiant -> objectifs réclamés. */
+export const eventHistorySchema = z.record(z.string(), z.number().int().min(0));
+
 export const prestigeStateSchema = z.object({
   /** Sceaux du Kage cumulés (Éveil du Kage). */
   seals: z.number().int().min(0),
@@ -200,6 +203,7 @@ export const saveSchema = z.object({
   streak: streakStateSchema,
   prestige: prestigeStateSchema,
   eventQuest: eventQuestStateSchema,
+  eventHistory: eventHistorySchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -255,6 +259,8 @@ export interface FullSave {
   prestige: PrestigeState;
   /** Objectif hebdomadaire de l'événement mondial. */
   eventQuest: EventQuestState;
+  /** Historique des événements : identifiant -> objectifs réclamés. */
+  eventHistory: Record<string, number>;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +286,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     streak: createStreakState(now),
     prestige: createPrestigeState(),
     eventQuest: createEventQuestState(now),
+    eventHistory: {},
   };
 }
 
@@ -306,6 +313,7 @@ export function serialize(save: FullSave): string {
     streak: save.streak,
     prestige: save.prestige,
     eventQuest: save.eventQuest,
+    eventHistory: save.eventHistory,
   });
 }
 
@@ -494,6 +502,15 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   const eventQuestRaw = normalizeEventQuest(candidate.eventQuest, now);
   const eventQuest = rollEventQuest(eventQuestRaw, quests.counters.victoires, now);
 
+  // Historique des événements : identifiant -> objectifs réclamés (entiers positifs).
+  const eventHistory: Record<string, number> = {};
+  const eventHistoryRaw = (candidate.eventHistory ?? {}) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(eventHistoryRaw)) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+      eventHistory[k] = Math.floor(v);
+    }
+  }
+
   const save: FullSave = {
     player,
     quests,
@@ -512,6 +529,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     streak,
     prestige,
     eventQuest,
+    eventHistory,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -529,6 +547,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     missions: save.missions,
     prestige: save.prestige,
     eventQuest: save.eventQuest,
+    eventHistory: save.eventHistory,
   });
   return check.success ? save : def;
 }
