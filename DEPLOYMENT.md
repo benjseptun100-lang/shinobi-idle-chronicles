@@ -35,17 +35,26 @@ serverless Vercel dans `api/` (`checkout`, `webhook`, `guilds`,
 
 Contraintes de déploiement Vercel vérifiées en production :
 
-- Le `package.json` ne déclare PAS `"type": "module"` : le constructeur de
-  fonctions émet une sortie CommonJS, et ce champ provoquait des erreurs
-  `FUNCTION_INVOCATION_FAILED` (mélange ESM/CJS). La configuration Vite
-  vit dans `vite.config.mts` (toujours ESM, indépendamment du package).
+- Le `package.json` DOIT déclarer `"type": "module"` : sans ce champ, même
+  une fonction sans import échoue avec `FUNCTION_INVOCATION_FAILED`
+  (interopérabilité default export ESM/CJS). La configuration Vite vit
+  dans `vite.config.mts` (toujours ESM, indépendamment du package).
 - Les gestionnaires `api/*.ts` utilisent le style d'invocation classique
   `(req, res)` : le runtime zero-config de Vercel n'appelle PAS les
   gestionnaires avec un objet `Request` web.
+- Les fonctions `api/*.ts` sont AUTONOMES : chaque fonction lambda
+  n'embarque que son propre fichier transpilé et `node_modules` ; AUCUN
+  import relatif (vers `src/` ou un voisin de `api/`) ne se résout au
+  runtime (`ERR_MODULE_NOT_FOUND`). La logique partagée est donc
+  dupliquée dans chaque fonction depuis `src/lib/` (commentaire
+  « AUTONOME » en tête de fichier) ; `scripts/verify-api-parity.test.ts`
+  rejoue les mêmes scénarios des deux côtés et bloque toute dérive.
 
 ## 3. Déploiement Vercel (recommandé)
 
-Le projet est une SPA côté client (Vite + React) : le build produit des fichiers statiques servis depuis `dist/`, et les fonctions `api/*.ts` sont déployées comme fonctions serverless Vercel.
+Le projet est une SPA côté client (Vite + React) : le build produit des
+fichiers statiques servis depuis `dist/`, et les fonctions `api/*.ts`
+sont déployées comme fonctions serverless Vercel.
 
 1. Poussez le projet sur GitHub (voir section 7 si le dépôt existe déjà).
 2. Sur vercel.com : « Add New Project », importez le dépôt.
@@ -61,8 +70,8 @@ Le projet est une SPA côté client (Vite + React) : le build produit des fichie
 2. Build command : `npm run build`, publish : `dist`.
 3. Variables d'environnement : idem Vercel.
 4. Les fonctions du dossier `api/` suivent le format Vercel
-   (handler web Request/Response) : pour Netlify, placez-les dans
-   `netlify/functions` avec le même corps de handler.
+   (handler classique `(req, res)`) : pour Netlify, placez-les dans
+   `netlify/functions` en adaptant la signature au format Netlify.
 
 ## 5. Mise en production du paiement VIP
 
