@@ -5,6 +5,7 @@ import Market from "./components/market.tsx";
 import CombatArena from "./components/combat-arena.tsx";
 import LeaderboardPanel from "./components/leaderboard-panel.tsx";
 import { useGameProgress } from "./hooks/use-game-progress.ts";
+import CareerStats from "./components/career-stats.tsx";
 import { ART } from "./assets/art.ts";
 import {
   createVipCheckout,
@@ -168,6 +169,8 @@ function GamePage() {
             Votre progression vit dans ce navigateur. Générez un code de
             transfert pour la conserver ou la déplacer sur un autre appareil.
           </p>
+
+          <CareerStats game={game} />
 
           <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-400">
             Exporter
