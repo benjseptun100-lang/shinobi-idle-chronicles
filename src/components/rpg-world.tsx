@@ -31,6 +31,15 @@ import {
   upcomingEventWindows,
 } from "../lib/events.ts";
 import { weekKeyOf } from "../lib/guild-quest.ts";
+import {
+  STORY_CHAPTERS,
+  STORY_QUESTS,
+  isStoryQuestComplete,
+  storyChapterProgress,
+  storyQuestAvailability,
+  storyQuestProgress,
+} from "../lib/story-chapters.ts";
+import { craftStatBonusPct } from "../lib/seal-craft.ts";
 import { playClaimSfx } from "../lib/sfx.ts";
 import { eventBackdropDataUri } from "../assets/event-art.ts";
 import {
@@ -70,7 +79,13 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const rank = rankForLevel(save.player.level);
   const upcoming = nextRank(save.player.level);
   const expInfo = expToNextLevel(save.player);
-  const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels, save.prestige.seals);
+  const stats = computeStats(
+    save.player,
+    save.equipment.equipped,
+    save.equipment.levels,
+    save.prestige.seals,
+    craftStatBonusPct(save.craft)
+  );
   const building = selected ? findBuilding(selected) : null;
   const now = Date.now();
   const dailies = rollDailies(save.dailies, save.quests.counters, now);
@@ -332,6 +347,108 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
 
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
+          {/* Scénario à chapitres */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <h4 className="text-sm font-medium text-slate-200">📖 Chronique du village</h4>
+              <span className="text-[11px] text-slate-500">
+                {save.story.claimed.length}/{STORY_QUESTS.length} quêtes
+              </span>
+            </div>
+            <div className="mt-2 space-y-2">
+              {STORY_CHAPTERS.map((chapter) => {
+                const prog = storyChapterProgress(chapter, save.story);
+                return (
+                  <div key={chapter.id} className="rounded-xl bg-slate-800/50 p-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-200">{chapter.title}</p>
+                      <span className="text-[11px] text-slate-500">
+                        {prog.done}/{prog.total}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">{chapter.summary}</p>
+                    <ul className="mt-2 space-y-1.5">
+                      {chapter.quests.map((q) => {
+                        const av = storyQuestAvailability(q, save.story, save.player.level);
+                        const progress =
+                          av.status === "active" ? storyQuestProgress(q, save.story, save.quests.counters) : 0;
+                        const complete =
+                          av.status === "active" && isStoryQuestComplete(q, save.story, save.quests.counters);
+                        return (
+                          <li key={q.id} className="rounded-lg bg-slate-900/60 p-2">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="text-xs font-medium text-slate-200">
+                                {av.status === "completed" ? "✓" : "•"} {q.title}
+                              </p>
+                              {av.status === "active" && (
+                                <span className="text-[11px] text-slate-500">
+                                  {formatNumber(progress)}/{formatNumber(q.objective.amount)}
+                                </span>
+                              )}
+                            </div>
+                            {av.status === "active" && (
+                              <p className="mt-1 text-[11px] text-slate-400">{q.narrative}</p>
+                            )}
+                            {av.status === "available" && (
+                              <div className="mt-1.5 flex items-center justify-between gap-2">
+                                <p className="text-[11px] text-slate-500">
+                                  {q.objective.label} · +{formatNumber(q.rewards.exp)} exp, +
+                                  {formatNumber(q.rewards.ryo)} ryō, +{q.rewards.fragments} frag.
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    actions.startStoryQuest(q.id);
+                                    showToast("Scénario commencé : « " + q.title + " ».");
+                                  }}
+                                  className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 transition-colors"
+                                >
+                                  Commencer
+                                </button>
+                              </div>
+                            )}
+                            {complete && (
+                              <div className="mt-1.5 flex items-center justify-between gap-2">
+                                <p className="text-[11px] text-emerald-300">Objectif atteint !</p>
+                                <button
+                                  onClick={() => {
+                                    const r = actions.claimStoryQuest(q.id);
+                                    if (r) {
+                                      playClaimSfx();
+                                      showToast(
+                                        "« " +
+                                        q.title +
+                                        " » : +" +
+                                        formatNumber(r.exp) +
+                                        " exp, +" +
+                                        formatNumber(r.ryo) +
+                                        " ryō, +" +
+                                        formatNumber(r.fragments) +
+                                        " fragments !"
+                                      );
+                                    }
+                                  }}
+                                  className="shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+                                >
+                                  Réclamer
+                                </button>
+                              </div>
+                            )}
+                            {av.status === "locked" && (
+                              <p className="mt-1 text-[11px] text-slate-600">
+                                {av.reason === "niveau"
+                                  ? "Niveau " + chapter.unlockLevel + " requis."
+                                  : "Poursuivez la chronique dans l'ordre."}
+                              </p>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           {/* Événement hebdomadaire */}
           <div
             className="rounded-2xl border bg-cover bg-center p-4"

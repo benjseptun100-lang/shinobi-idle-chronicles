@@ -22,6 +22,21 @@ import {
 import { createDefaultState, gainExp } from "../src/lib/game.ts";
 import { computeStats, emptyEquipped } from "../src/lib/rpg.ts";
 import { createDefaultSave, deserialize, serialize } from "../src/lib/game-save.ts";
+import {
+  CRAFT_SEALS,
+  CRAFT_UNLOCK_PRESTIGE,
+  craftBonusPct,
+  craftCost,
+  craftExpBonusPct,
+  craftFragmentsMultiplier,
+  craftRyoMultiplier,
+  craftSeal,
+  craftStatBonusPct,
+  craftedOf,
+  createCraftState,
+  findCraftSeal,
+  normalizeCraftState,
+} from "../src/lib/seal-craft.ts";
 
 function playerAtLevel(level: number) {
   return { ...createDefaultState(42), level, exp: 0 };
@@ -127,4 +142,103 @@ test("une sauvegarde antérieure au prestige est normalisée sans perte", () => 
   const restored = deserialize(JSON.stringify(legacy), 0);
   assert.deepEqual(restored.prestige, { seals: 0, count: 0 });
   assert.equal(restored.player.pseudo, save.player.pseudo, "le reste de la partie est intact");
+});
+
+
+// ---------------------------------------------------------------------------
+// Artisanat de sceaux (prestige secondaire)
+// ---------------------------------------------------------------------------
+
+test("l'atelier propose quatre voies plafonnées à dix sceaux", () => {
+  assert.equal(CRAFT_SEALS.length, 4);
+  for (const seal of CRAFT_SEALS) {
+    assert.equal(seal.max, 10);
+    assert.equal(seal.bonusPerSeal, 1);
+    assert.ok(seal.baseCost.ryo > 0 && seal.baseCost.fragments > 0);
+    assert.equal(findCraftSeal(seal.id).id, seal.id);
+  }
+  assert.equal(CRAFT_UNLOCK_PRESTIGE, 1);
+});
+
+test("le coût de gravure croît linéairement avec les sceaux déjà gravés", () => {
+  const seal = findCraftSeal("vigueur");
+  assert.deepEqual(craftCost(seal, 0), { ryo: 4000, fragments: 15 });
+  assert.deepEqual(craftCost(seal, 1), { ryo: 8000, fragments: 30 });
+  assert.deepEqual(craftCost(seal, 9), { ryo: 40000, fragments: 150 });
+});
+
+test("la gravure exige un éveil, des fonds et respecte le plafond", () => {
+  const ctx = { ryo: 100000, fragments: 1000, prestigeCount: 0, crafted: 0 };
+  // Sans éveil du Kage : atelier scellé.
+  const locked = craftSeal("vigueur", ctx);
+  assert.ok(!locked.ok);
+  // Avec un éveil : gravure possible.
+  const ok = craftSeal("vigueur", { ...ctx, prestigeCount: 1 });
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.deepEqual(ok.cost, { ryo: 4000, fragments: 15 });
+    assert.equal(ok.total, 1);
+  }
+  // Fonds insuffisants : refus.
+  const broke = craftSeal("vigueur", { ryo: 3999, fragments: 1000, prestigeCount: 1, crafted: 0 });
+  assert.ok(!broke.ok);
+  const brokeFrag = craftSeal("vigueur", { ryo: 100000, fragments: 14, prestigeCount: 1, crafted: 0 });
+  assert.ok(!brokeFrag.ok);
+  // Voie achevée : refus au plafond.
+  const capped = craftSeal("vigueur", { ryo: 10 ** 9, fragments: 10 ** 6, prestigeCount: 1, crafted: 10 });
+  assert.ok(!capped.ok);
+  // Sceau inconnu : rejet.
+  assert.throws(() => craftSeal("inconnu" as never, ctx), /inconnu/);
+});
+
+test("chaque voie accorde son bonus : statistiques, exp, fragments, ryō", () => {
+  const state = { seals: { vigueur: 10, sagacite: 4, ferveur: 7, fortune: 2 } };
+  assert.equal(craftedOf(state, "vigueur"), 10);
+  assert.equal(craftedOf(state, "sagacite"), 4);
+  assert.equal(craftedOf(createCraftState(), "vigueur"), 0);
+  assert.equal(craftStatBonusPct(state), 10);
+  assert.equal(craftExpBonusPct(state), 4);
+  assert.equal(craftFragmentsMultiplier(state), 1.07);
+  assert.equal(craftRyoMultiplier(state), 1.02);
+  assert.equal(craftBonusPct(createCraftState(), "fortune"), 0);
+});
+
+test("computeStats applique le bonus des Sceaux de Vigueur", () => {
+  const player = playerAtLevel(20);
+  const base = computeStats(player, emptyEquipped(), {}, 0, 0);
+  const boosted = computeStats(player, emptyEquipped(), {}, 0, 10);
+  assert.ok(boosted.force > base.force);
+  // Dix Sceaux de Vigueur (+10 %) équivalent exactement à cinq sceaux du Kage (+2 % chacun).
+  const viaPrestige = computeStats(player, emptyEquipped(), {}, 5, 0);
+  assert.equal(boosted.force, viaPrestige.force);
+  assert.equal(boosted.endurance, viaPrestige.endurance);
+});
+
+test("normalizeCraftState tolère les formats anciens et les valeurs aberrantes", () => {
+  assert.deepEqual(normalizeCraftState(undefined), { seals: {} });
+  assert.deepEqual(normalizeCraftState(null), { seals: {} });
+  const cleaned = normalizeCraftState({ seals: { vigueur: 3.9, sagacite: -2, inconnu: 5 } });
+  assert.deepEqual(cleaned, { seals: { vigueur: 3 } });
+  // Plafond par voie respecté.
+  const capped = normalizeCraftState({ seals: { vigueur: 99 } });
+  assert.deepEqual(capped, { seals: { vigueur: 10 } });
+  const junk = normalizeCraftState({ seals: "non" });
+  assert.deepEqual(junk, { seals: {} });
+});
+
+test("persistance : l'artisanat fait l'aller-retour sauvegarde et migre sans perte", () => {
+  const save = createDefaultSave(0);
+  assert.deepEqual(save.craft, { seals: {} });
+  save.craft = { seals: { vigueur: 2, fortune: 5 } };
+  const restored = deserialize(serialize(save), 0);
+  assert.deepEqual(restored.craft, { seals: { vigueur: 2, fortune: 5 } });
+  // Sauvegarde antérieure à l'atelier : état vierge, sans perte.
+  const legacy = JSON.parse(serialize(save));
+  delete legacy.craft;
+  const migrated = deserialize(JSON.stringify(legacy), 0);
+  assert.deepEqual(migrated.craft, { seals: {} });
+  assert.equal(migrated.player.pseudo, save.player.pseudo, "le reste de la partie est intact");
+  // Valeurs aberrantes ignorées au chargement.
+  const junk = deserialize(JSON.stringify({ ...legacy, craft: { seals: { vigueur: "beaucoup" } } }), 0);
+  assert.deepEqual(junk.craft, { seals: {} });
 });

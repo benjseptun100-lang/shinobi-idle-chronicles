@@ -33,6 +33,13 @@ import {
   prestigeStatBonusPct,
   sealsForPrestige,
 } from "../lib/prestige.ts";
+import {
+  CRAFT_SEALS,
+  CRAFT_UNLOCK_PRESTIGE,
+  craftCost,
+  craftStatBonusPct,
+  craftedOf,
+} from "../lib/seal-craft.ts";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
@@ -53,8 +60,15 @@ export default function CombatArena({
   const [confirmPrestige, setConfirmPrestige] = useState(false);
   const [autoMode, setAutoMode] = useState(false);
   const [autoReport, setAutoReport] = useState<AutoReport | null>(null);
+  const [craftMessage, setCraftMessage] = useState("");
 
-  const stats: Stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels, save.prestige.seals);
+  const stats: Stats = computeStats(
+    save.player,
+    save.equipment.equipped,
+    save.equipment.levels,
+    save.prestige.seals,
+    craftStatBonusPct(save.craft)
+  );
   const lead = save.player.team.length > 0 ? findNinja(save.player.team[0]) : undefined;
   const synergy = teamSynergy(save.player.team, NINJAS);
 
@@ -566,6 +580,76 @@ export default function CombatArena({
             </p>
           )}
         </div>
+      </section>
+
+      {/* Atelier de sceaux (prestige secondaire) */}
+      <section className="rounded-2xl border border-sky-500/30 bg-slate-900/60 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold text-sky-300">
+              <span aria-hidden="true">🪷</span> Atelier de sceaux
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Après un premier Éveil du Kage, gravez des sceaux mineurs permanents : jusqu'à
+              10 par voie, au coût croissant. Bonus actuels : +
+              {craftStatBonusPct(save.craft)} % de statistiques.
+            </p>
+          </div>
+          {save.prestige.count < CRAFT_UNLOCK_PRESTIGE && (
+            <p className="shrink-0 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-400">
+              Atelier scellé : accomplissez un premier Éveil du Kage pour l'ouvrir.
+            </p>
+          )}
+        </div>
+        {save.prestige.count >= CRAFT_UNLOCK_PRESTIGE && (
+          <>
+            <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+              {CRAFT_SEALS.map((seal) => {
+                const crafted = craftedOf(save.craft, seal.id);
+                const cost = craftCost(seal, crafted);
+                const affordable =
+                  crafted < seal.max && save.player.ryo >= cost.ryo && save.player.fragments >= cost.fragments;
+                return (
+                  <div key={seal.id} className="rounded-xl bg-slate-800/50 p-3 ring-1 ring-slate-700/60">
+                    <p className="text-sm font-semibold">
+                      <span className="mr-1.5" aria-hidden="true">{seal.icon}</span>
+                      {seal.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">{seal.description}</p>
+                    <p className="mt-1.5 text-xs font-medium text-sky-300">{seal.effect}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Gravés : {crafted}/{seal.max}
+                    </p>
+                    <button
+                      onClick={() => {
+                        const result = actions.craftSeal(seal.id);
+                        setCraftMessage(result.message);
+                      }}
+                      disabled={crafted >= seal.max || !affordable}
+                      className={
+                        "mt-2 w-full rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors " +
+                        (crafted >= seal.max
+                          ? "bg-slate-800 text-slate-500 cursor-not-allowed"
+                          : affordable
+                            ? "bg-sky-500 text-slate-950 hover:bg-sky-400"
+                            : "bg-slate-800 text-slate-500 cursor-not-allowed")
+                      }
+                    >
+                      {crafted >= seal.max
+                        ? "Voie achevée"
+                        : formatNumber(cost.ryo) + " ryō + " + cost.fragments + " frag."}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {craftMessage !== "" && (
+              <p className="mt-3 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-200" role="status">
+                {craftMessage}
+              </p>
+            )}
+          </>
+        )}
       </section>
     </div>
   );

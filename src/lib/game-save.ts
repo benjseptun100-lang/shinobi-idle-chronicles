@@ -7,6 +7,8 @@
  */
 
 import { createChronicle, normalizeChronicle, type Chronicle } from "./chronicle.ts";
+import { createStoryState, normalizeStoryState, type StoryState } from "./story-chapters.ts";
+import { createCraftState, normalizeCraftState, type CraftState } from "./seal-craft.ts";
 
 import { z } from "zod";
 import { migrateState, SAVE_VERSION, type PlayerState } from "./game.ts";
@@ -191,6 +193,17 @@ export const boostersSchema = z.object({
   expEndsAt: z.number().int().min(0).nullable(),
 });
 
+/** Quêtes de scénario à chapitres : revendiquées et actives. */
+export const storyStateSchema = z.object({
+  claimed: z.array(z.string()),
+  active: z.record(z.string(), z.number()),
+});
+
+/** Artisanat de sceaux : sceaux gravés par type. */
+export const craftStateSchema = z.object({
+  seals: z.record(z.string(), z.number().int().min(0)),
+});
+
 export const prestigeStateSchema = z.object({
   /** Sceaux du Kage cumulés (Éveil du Kage). */
   seals: z.number().int().min(0),
@@ -227,6 +240,8 @@ export const saveSchema = z.object({
   eventClaimsByWeek: eventClaimsByWeekSchema,
   chronicle: chronicleSchema,
   boosters: boostersSchema,
+  story: storyStateSchema,
+  craft: craftStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -296,6 +311,10 @@ export interface FullSave {
   chronicle: Chronicle;
   /** Boosters temporaires de la boutique d'échange. */
   boosters: BoosterState;
+  /** Quêtes de scénario à chapitres. */
+  story: StoryState;
+  /** Artisanat de sceaux (prestige secondaire). */
+  craft: CraftState;
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +349,8 @@ export function createDefaultSave(now = Date.now()): FullSave {
     eventClaimsByWeek: {},
     chronicle: createChronicle(),
     boosters: createBoosterState(),
+    story: createStoryState(),
+    craft: createCraftState(),
   };
 }
 
@@ -360,6 +381,8 @@ export function serialize(save: FullSave): string {
     eventClaimsByWeek: save.eventClaimsByWeek,
     chronicle: save.chronicle,
     boosters: save.boosters,
+    story: save.story,
+    craft: save.craft,
   });
 }
 
@@ -568,6 +591,10 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
         : null,
   };
 
+  // Scénario à chapitres et artisanat de sceaux : états normalisés.
+  const story = normalizeStoryState(candidate.story);
+  const craft = normalizeCraftState(candidate.craft);
+
   // Objectifs réclamés par semaine ISO (entiers positifs).
   const eventClaimsByWeek: Record<string, number> = {};
   const claimsByWeekRaw = (candidate.eventClaimsByWeek ?? {}) as Record<string, unknown>;
@@ -599,6 +626,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     eventClaimsByWeek,
     chronicle,
     boosters,
+    story,
+    craft,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -620,6 +649,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     eventClaimsByWeek: save.eventClaimsByWeek,
     chronicle: save.chronicle,
     boosters: save.boosters,
+    story: save.story,
+    craft: save.craft,
   });
   return check.success ? save : def;
 }
