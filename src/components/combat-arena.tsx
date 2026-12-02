@@ -24,6 +24,13 @@ import {
   type Mission,
 } from "../lib/combat.ts";
 import type { MissionRewards } from "../lib/combat.ts";
+import {
+  canPrestige,
+  PRESTIGE_LEVEL,
+  prestigeExpBonusPct,
+  prestigeStatBonusPct,
+  sealsForPrestige,
+} from "../lib/prestige.ts";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("fr-FR");
@@ -34,8 +41,9 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
   const [combat, setCombat] = useState<CombatState | null>(null);
   const [rewards, setRewards] = useState<MissionRewards | null>(null);
   const [shake, setShake] = useState(0);
+  const [confirmPrestige, setConfirmPrestige] = useState(false);
 
-  const stats: Stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
+  const stats: Stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels, save.prestige.seals);
   const lead = save.player.team.length > 0 ? findNinja(save.player.team[0]) : undefined;
   const synergy = teamSynergy(save.player.team, NINJAS);
 
@@ -438,6 +446,63 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
           );
         })}
       </ul>
+
+      {/* Éveil du Kage (prestige) */}
+      <section className="rounded-2xl border border-amber-500/30 bg-slate-900/60 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold text-amber-300">
+              <span aria-hidden="true">⛩</span> Éveil du Kage
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Sceaux accumulés : {save.prestige.seals} · éveils accomplis :{" "}
+              {save.prestige.count} · bonus permanents : +
+              {prestigeStatBonusPct(save.prestige.seals)} % de statistiques, +
+              {prestigeExpBonusPct(save.prestige.seals)} % d'expérience.
+            </p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              S'éveiller ramène au niveau 1 : ninjas, équipement, missions accomplies
+              et succès sont conservés, et chaque épreuve du Kage remportée accorde un
+              sceau supplémentaire.
+            </p>
+          </div>
+          {canPrestige(save.player, save.missions.cleared) ? (
+            confirmPrestige ? (
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    game.actions.doPrestige();
+                    setConfirmPrestige(false);
+                    setCombat(null);
+                    setRewards(null);
+                  }}
+                  className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+                >
+                  Confirmer l'éveil (+{sealsForPrestige(save.missions.cleared)} sceaux)
+                </button>
+                <button
+                  onClick={() => setConfirmPrestige(false)}
+                  className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium hover:bg-slate-600 transition-colors"
+                >
+                  Annuler
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmPrestige(true)}
+                className="shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+              >
+                S'éveiller (+{sealsForPrestige(save.missions.cleared)} sceaux)
+              </button>
+            )
+          ) : (
+            <p className="shrink-0 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-400">
+              Atteignez le niveau {PRESTIGE_LEVEL} et triomphez de l'épreuve du Kage III
+              pour vous éveiller.
+            </p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

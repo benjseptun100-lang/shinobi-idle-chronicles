@@ -56,7 +56,7 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const rank = rankForLevel(save.player.level);
   const upcoming = nextRank(save.player.level);
   const expInfo = expToNextLevel(save.player);
-  const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels);
+  const stats = computeStats(save.player, save.equipment.equipped, save.equipment.levels, save.prestige.seals);
   const building = selected ? findBuilding(selected) : null;
   const now = Date.now();
   const dailies = rollDailies(save.dailies, save.quests.counters, now);

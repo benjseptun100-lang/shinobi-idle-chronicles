@@ -429,9 +429,15 @@ export interface LevelUpResult {
 }
 
 /** Ajoute de l'expérience et applique les montées de niveau en cascade. */
-export function gainExp(state: PlayerState, amount: number): LevelUpResult {
+export function gainExp(
+  state: PlayerState,
+  amount: number,
+  expBonusPct = 0
+): LevelUpResult {
   if (amount <= 0) return { state, levelsGained: 0 };
-  let s = { ...state, exp: state.exp + Math.floor(amount) };
+  const bonus = Math.max(0, Math.floor(expBonusPct));
+  const gained = Math.floor(amount) + Math.floor((Math.floor(amount) * bonus) / 100);
+  let s = { ...state, exp: state.exp + gained };
   let levelsGained = 0;
   let need = expForLevel(s.level);
   while (s.exp >= need) {

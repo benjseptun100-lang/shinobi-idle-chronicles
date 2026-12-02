@@ -60,6 +60,7 @@ import {
 } from "../lib/rpg.ts";
 import { buyItem, dismantleItem, enhanceItem, equipItem, sellItem, unequipSlot } from "../lib/market.ts";
 import { findMission, missionRewards, type MissionRewards } from "../lib/combat.ts";
+import { canPrestige, prestigeExpBonusPct, sealsForPrestige } from "../lib/prestige.ts";
 import {
   AFFINITY_PER_EVOLUTION,
   AFFINITY_PER_MINI_GAME,
@@ -162,6 +163,8 @@ export interface UseGameProgress {
     joinGuildById: (guildId: string) => boolean;
     leaveCurrentGuild: () => void;
     reset: () => void;
+    /** Éveil du Kage : retour au niveau 1 contre des sceaux permanents. */
+    doPrestige: () => boolean;
     /** Code de transfert de la sauvegarde courante (copier-coller). */
     exportSave: () => string;
     /** Remplace la sauvegarde courante par celle du code ; rejet explicite. */
@@ -197,7 +200,7 @@ export function useGameProgress(): UseGameProgress {
     };
     const gains = computeIdleGains(current.player, rates, now, eventFor(now).bonuses);
     if (gains.exp > 0 || gains.ryo > 0) {
-      const withExp = gainExp({ ...current.player, lastSeenAt: now }, gains.exp).state;
+      const withExp = gainExp({ ...current.player, lastSeenAt: now }, gains.exp, prestigeExpBonusPct(current.prestige.seals)).state;
       const withRyo = addRyo(withExp, gains.ryo);
       // Compteur de quête « exp cumulée ».
       const { quests } = recordQuestEvent(current.quests, "exp_cumule", gains.exp);
@@ -264,7 +267,7 @@ export function useGameProgress(): UseGameProgress {
           ryoPerHour: baseIdleRates(s.player).ryoPerHour * effects.idleRyoMultiplier * vipIdleMultiplier(s.vip),
         };
         const gains = computeIdleGains(s.player, rates, Date.now(), eventFor().bonuses);
-        const leveled = gainExp(s.player, gains.exp).state;
+        const leveled = gainExp(s.player, gains.exp, prestigeExpBonusPct(s.prestige.seals)).state;
         const player = addRyo({ ...leveled, lastSeenAt: Date.now() }, gains.ryo);
         const { quests } = recordQuestEvent(s.quests, "exp_cumule", gains.exp);
         const dailies = rollDailies(s.dailies, quests.counters);
@@ -312,7 +315,7 @@ export function useGameProgress(): UseGameProgress {
     () => ({
       addExp: (amount) =>
         setSave((s) => {
-          const { state: player, levelsGained } = gainExp(s.player, amount);
+          const { state: player, levelsGained } = gainExp(s.player, amount, prestigeExpBonusPct(s.prestige.seals));
           const { quests } = recordQuestEvent(s.quests, "exp_cumule", amount);
           void levelsGained;
           return { ...s, player, quests };
@@ -394,7 +397,7 @@ export function useGameProgress(): UseGameProgress {
           try {
             const quest = findQuest(questId);
             const reward = claimQuest(quest, s.quests, effects.questRewardMultiplier);
-            const { state: player } = gainExp(s.player, reward.exp);
+            const { state: player } = gainExp(s.player, reward.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(player, reward.ryo);
             const withFragments = addFragments(withRyo, reward.fragments);
             let next = { ...s, player: withFragments, quests: reward.quests };
@@ -426,7 +429,7 @@ export function useGameProgress(): UseGameProgress {
             const quest = dailyQuestsFor(now).find((q) => q.id === questId);
             if (!quest) return s;
             const nextDailies = claimDaily(quest, dailies, s.quests.counters, now);
-            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, quest.rewards.ryo);
             const player = addFragments(withRyo, quest.rewards.fragments);
             rewards = quest.rewards;
@@ -444,7 +447,7 @@ export function useGameProgress(): UseGameProgress {
             const a = ACHIEVEMENTS.find((x) => x.id === id);
             if (!a) return s;
             const achievements = claimAchievement(s.achievements, id);
-            const { state: leveled } = gainExp(s.player, a.rewards.exp);
+            const { state: leveled } = gainExp(s.player, a.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, a.rewards.ryo);
             const player = addFragments(withRyo, a.rewards.fragments);
             rewards = a.rewards;
@@ -466,7 +469,7 @@ export function useGameProgress(): UseGameProgress {
               grades: Object.fromEntries(s.player.ninjas.map((n) => [n, gradeOf(s.player, n)])),
             };
             const codex = claimCodex(s.codex, ctx, id);
-            const { state: leveled } = gainExp(s.player, m.rewards.exp);
+            const { state: leveled } = gainExp(s.player, m.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, m.rewards.ryo);
             const player = addFragments(withRyo, m.rewards.fragments);
             rewards = m.rewards;
@@ -485,7 +488,7 @@ export function useGameProgress(): UseGameProgress {
             const gq = rollGuildQuest(s.guildQuest, s.guild, now);
             const quest = guildQuestFor(now);
             const guildQuest = claimGuildQuest(quest, gq, s.guild, now);
-            const { state: leveled } = gainExp(s.player, quest.rewards.exp);
+            const { state: leveled } = gainExp(s.player, quest.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, quest.rewards.ryo);
             const player = addFragments(withRyo, quest.rewards.fragments);
             const guild = s.guild ? addContribution(s.guild, quest.rewards.contribution) : s.guild;
@@ -505,7 +508,7 @@ export function useGameProgress(): UseGameProgress {
             const boss = rollGuildBoss(s.guildBoss, now);
             const def = guildBossFor(now);
             const guildBoss = claimGuildBoss(boss, s.guild, now);
-            const { state: leveled } = gainExp(s.player, def.rewards.exp);
+            const { state: leveled } = gainExp(s.player, def.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, def.rewards.ryo);
             const player = addFragments(withRyo, def.rewards.fragments);
             const guild = s.guild ? addContribution(s.guild, def.rewards.contribution) : s.guild;
@@ -552,7 +555,7 @@ export function useGameProgress(): UseGameProgress {
             if (!canClaimStreak(streak, now)) return s;
             const next = claimStreak(streak, now);
             const r = streakRewardFor(streak.count);
-            const { state: leveled } = gainExp(s.player, r.exp);
+            const { state: leveled } = gainExp(s.player, r.exp, prestigeExpBonusPct(s.prestige.seals));
             const player = addFragments(addRyo(leveled, r.ryo), r.fragments);
             reward = r;
             return { ...s, player, streak: next };
@@ -734,7 +737,7 @@ export function useGameProgress(): UseGameProgress {
           const reward = miniGameReward(s.player, gameId, score, secondary);
           const { best, isRecord } = updateBestScore(s.miniGames, gameId, score);
           if (reward.exp > 0) {
-            const { state: leveled } = gainExp(s.player, reward.exp);
+            const { state: leveled } = gainExp(s.player, reward.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(leveled, reward.ryo);
             const leadId = withRyo.team[0];
             const player = leadId
@@ -763,7 +766,7 @@ export function useGameProgress(): UseGameProgress {
             const mission = findMission(missionId);
             const r = missionRewards(mission, s.missions.cleared, effects.questRewardMultiplier, eventFor().bonuses);
             rewards = r;
-            const { state: player } = gainExp(s.player, r.exp);
+            const { state: player } = gainExp(s.player, r.exp, prestigeExpBonusPct(s.prestige.seals));
             const withRyo = addRyo(player, r.ryo);
             const withFragments = addFragments(
               withRyo,
@@ -851,6 +854,23 @@ export function useGameProgress(): UseGameProgress {
         const fresh = deserialize(null);
         persist(fresh);
         setSave(fresh);
+      },
+      doPrestige: () => {
+        let ok = false;
+        setSave((s) => {
+          if (!canPrestige(s.player, s.missions.cleared)) return s;
+          ok = true;
+          const gained = sealsForPrestige(s.missions.cleared);
+          return {
+            ...s,
+            player: { ...s.player, level: 1, exp: 0 },
+            prestige: {
+              seals: s.prestige.seals + gained,
+              count: s.prestige.count + 1,
+            },
+          };
+        });
+        return ok;
       },
       exportSave: () => encodeSave(saveRef.current),
       importSave: (code) => {

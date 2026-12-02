@@ -25,6 +25,7 @@ import {
   rollGuildBoss,
   type GuildBossState,
 } from "./guild-boss.ts";
+import { createPrestigeState, normalizePrestige, type PrestigeState } from "./prestige.ts";
 import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
 import { createCodexState, type CodexState } from "./codex.ts";
 import {
@@ -150,6 +151,13 @@ export const streakStateSchema = z.object({
   claimedDay: z.string().nullable(),
 });
 
+export const prestigeStateSchema = z.object({
+  /** Sceaux du Kage cumulés (Éveil du Kage). */
+  seals: z.number().int().min(0),
+  /** Éveils déjà accomplis. */
+  count: z.number().int().min(0),
+});
+
 export const saveSchema = z.object({
   player: playerStateSchema,
   quests: questProgressSchema,
@@ -173,6 +181,7 @@ export const saveSchema = z.object({
   guildQuest: guildQuestStateSchema,
   guildBoss: guildBossStateSchema,
   streak: streakStateSchema,
+  prestige: prestigeStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -224,6 +233,8 @@ export interface FullSave {
   guildBoss: GuildBossState;
   /** Série de connexion (dernier jour, compte, bonus réclamé). */
   streak: StreakState;
+  /** Éveil du Kage : sceaux cumulés et éveils accomplis. */
+  prestige: PrestigeState;
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +258,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     guildQuest: createGuildQuestState(now),
     guildBoss: createGuildBossState(now),
     streak: createStreakState(now),
+    prestige: createPrestigeState(),
   };
 }
 
@@ -271,6 +283,7 @@ export function serialize(save: FullSave): string {
     guildQuest: save.guildQuest,
     guildBoss: save.guildBoss,
     streak: save.streak,
+    prestige: save.prestige,
   });
 }
 
@@ -454,6 +467,8 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
   };
   const streak = rollStreak(streakParsed, now);
 
+  const prestige = normalizePrestige(candidate.prestige);
+
   const save: FullSave = {
     player,
     quests,
@@ -470,6 +485,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     guildQuest,
     guildBoss,
     streak,
+    prestige,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -485,6 +501,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     profile: save.profile,
     guild: save.guild,
     missions: save.missions,
+    prestige: save.prestige,
   });
   return check.success ? save : def;
 }

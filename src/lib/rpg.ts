@@ -224,7 +224,8 @@ export function emptyEquipped(): Equipped {
 export function computeStats(
   state: PlayerState,
   equipped: Equipped,
-  itemLevels: Record<string, number> = {}
+  itemLevels: Record<string, number> = {},
+  prestigeSeals = 0
 ): Stats {
   const rank = rankForLevel(state.level);
   const scale = (1 + state.level * 0.05) * (1 + rank.atkBonus / 100);
@@ -275,7 +276,14 @@ export function computeStats(
     endurance += sp.bonuses.endurance ?? 0;
   }
 
-  return { force, agilite, chakra, endurance };
+  // Éveil du Kage : +2 % de statistiques par sceau accumulé.
+  const sealMult = 1 + Math.max(0, Math.floor(prestigeSeals)) * 0.02;
+  return {
+    force: Math.floor(force * sealMult),
+    agilite: Math.floor(agilite * sealMult),
+    chakra: Math.floor(chakra * sealMult),
+    endurance: Math.floor(endurance * sealMult),
+  };
 }
 
 // ---------------------------------------------------------------------------
