@@ -26,6 +26,12 @@ import {
   type GuildBossState,
 } from "./guild-boss.ts";
 import { createPrestigeState, normalizePrestige, type PrestigeState } from "./prestige.ts";
+import {
+  createEventQuestState,
+  normalizeEventQuest,
+  rollEventQuest,
+  type EventQuestState,
+} from "./events.ts";
 import { createStreakState, rollStreak, type StreakState } from "./streak.ts";
 import { createCodexState, type CodexState } from "./codex.ts";
 import {
@@ -151,6 +157,15 @@ export const streakStateSchema = z.object({
   claimedDay: z.string().nullable(),
 });
 
+export const eventQuestStateSchema = z.object({
+  /** Clé de semaine ISO de l'objectif courant. */
+  weekKey: z.string(),
+  /** Compteur de victoires au début de la semaine (snapshot). */
+  baseVictories: z.number().int().min(0),
+  /** Récompense de la semaine déjà réclamée. */
+  claimed: z.boolean(),
+});
+
 export const prestigeStateSchema = z.object({
   /** Sceaux du Kage cumulés (Éveil du Kage). */
   seals: z.number().int().min(0),
@@ -182,6 +197,7 @@ export const saveSchema = z.object({
   guildBoss: guildBossStateSchema,
   streak: streakStateSchema,
   prestige: prestigeStateSchema,
+  eventQuest: eventQuestStateSchema,
 });
 
 export type SaveData = z.infer<typeof saveSchema>;
@@ -235,6 +251,8 @@ export interface FullSave {
   streak: StreakState;
   /** Éveil du Kage : sceaux cumulés et éveils accomplis. */
   prestige: PrestigeState;
+  /** Objectif hebdomadaire de l'événement mondial. */
+  eventQuest: EventQuestState;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +277,7 @@ export function createDefaultSave(now = Date.now()): FullSave {
     guildBoss: createGuildBossState(now),
     streak: createStreakState(now),
     prestige: createPrestigeState(),
+    eventQuest: createEventQuestState(now),
   };
 }
 
@@ -284,6 +303,7 @@ export function serialize(save: FullSave): string {
     guildBoss: save.guildBoss,
     streak: save.streak,
     prestige: save.prestige,
+    eventQuest: save.eventQuest,
   });
 }
 
@@ -469,6 +489,9 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
 
   const prestige = normalizePrestige(candidate.prestige);
 
+  const eventQuestRaw = normalizeEventQuest(candidate.eventQuest, now);
+  const eventQuest = rollEventQuest(eventQuestRaw, quests.counters.victoires, now);
+
   const save: FullSave = {
     player,
     quests,
@@ -486,6 +509,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     guildBoss,
     streak,
     prestige,
+    eventQuest,
   };
 
   // Validation finale : si le schéma rejette, on retombe sur l'état par défaut
@@ -502,6 +526,7 @@ export function deserialize(raw: string | null, now = Date.now()): FullSave {
     guild: save.guild,
     missions: save.missions,
     prestige: save.prestige,
+    eventQuest: save.eventQuest,
   });
   return check.success ? save : def;
 }

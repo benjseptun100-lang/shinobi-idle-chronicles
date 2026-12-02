@@ -4,7 +4,9 @@
  * Module pur : un événement en rotation chaque semaine (seed = semaine ISO,
  * même mécanisme que la quête de guilde) qui applique des bonus globaux :
  * exp, ryō, fragments (missions et gains hors-ligne) et taux de SSR des
- * invocations. Aucun état persisté : tout se dérive de la semaine courante.
+ * invocations. Chaque événement propose en outre un objectif hebdomadaire
+ * (victoires de missions depuis le début de la semaine, snapshot) dont la
+ * récompense se réclame une fois par semaine.
  */
 
 import { weekKeyOf } from "./guild-quest.ts";
@@ -20,12 +22,21 @@ export interface EventBonuses {
   ssrPct?: number;
 }
 
+export interface EventObjective {
+  /** Victoires de missions requises pendant la semaine de l'événement. */
+  amount: number;
+  /** Récompense réclamable une fois par semaine. */
+  rewards: { exp: number; ryo: number; fragments: number };
+}
+
 export interface WorldEvent {
   id: string;
   name: string;
   icon: string;
   description: string;
   bonuses: EventBonuses;
+  /** Objectif de la semaine de l'événement. */
+  objective: EventObjective;
 }
 
 export const EVENT_POOL: WorldEvent[] = [
@@ -35,6 +46,7 @@ export const EVENT_POOL: WorldEvent[] = [
     name: "Semaine du Brasier",
     description: "+20 % d'expérience et +25 % de fragments cette semaine.",
     bonuses: { expPct: 20, fragmentsPct: 25 },
+    objective: { amount: 10, rewards: { exp: 800, ryo: 800, fragments: 30 } },
   },
   {
     id: "evt-fortune",
@@ -42,6 +54,7 @@ export const EVENT_POOL: WorldEvent[] = [
     name: "Semaine de la Fortune",
     description: "+30 % de ryō (hors-ligne et missions) et +1 % de taux de SSR.",
     bonuses: { ryoPct: 30, ssrPct: 1 },
+    objective: { amount: 8, rewards: { exp: 600, ryo: 1_200, fragments: 20 } },
   },
   {
     id: "evt-tempete",
@@ -49,6 +62,7 @@ export const EVENT_POOL: WorldEvent[] = [
     name: "Semaine des Tempêtes",
     description: "+25 % d'expérience et +15 % de ryō cette semaine.",
     bonuses: { expPct: 25, ryoPct: 15 },
+    objective: { amount: 12, rewards: { exp: 1_000, ryo: 700, fragments: 40 } },
   },
   {
     id: "evt-festival",
@@ -56,6 +70,39 @@ export const EVENT_POOL: WorldEvent[] = [
     name: "Festival du Village",
     description: "+50 % de fragments et +2 % de taux de SSR sur toutes les invocations.",
     bonuses: { fragmentsPct: 50, ssrPct: 2 },
+    objective: { amount: 6, rewards: { exp: 500, ryo: 500, fragments: 60 } },
+  },
+  {
+    id: "evt-givre",
+    icon: "❄️",
+    name: "Semaine du Givre",
+    description: "+15 % d'expérience, +15 % de ryō et +15 % de fragments : l'équilibre glacial.",
+    bonuses: { expPct: 15, ryoPct: 15, fragmentsPct: 15 },
+    objective: { amount: 9, rewards: { exp: 750, ryo: 750, fragments: 35 } },
+  },
+  {
+    id: "evt-aube",
+    icon: "🌅",
+    name: "Semaine de l'Aube",
+    description: "+35 % d'expérience sur les gains hors-ligne et les missions.",
+    bonuses: { expPct: 35 },
+    objective: { amount: 10, rewards: { exp: 900, ryo: 400, fragments: 25 } },
+  },
+  {
+    id: "evt-ombre",
+    icon: "🌙",
+    name: "Semaine de l'Ombre",
+    description: "+40 % de fragments sur toutes les missions.",
+    bonuses: { fragmentsPct: 40 },
+    objective: { amount: 7, rewards: { exp: 550, ryo: 550, fragments: 45 } },
+  },
+  {
+    id: "evt-dragon",
+    icon: "🐉",
+    name: "Semaine du Dragon",
+    description: "+10 % d'expérience, +10 % de ryō, +10 % de fragments et +1 % de taux de SSR.",
+    bonuses: { expPct: 10, ryoPct: 10, fragmentsPct: 10, ssrPct: 1 },
+    objective: { amount: 14, rewards: { exp: 1_500, ryo: 1_500, fragments: 80 } },
   },
 ];
 
@@ -97,4 +144,69 @@ export function eventEndsAt(now = Date.now()): number {
 /** Millisecondes restantes avant la fin de l'événement courant. */
 export function msUntilEventEnd(now = Date.now()): number {
   return Math.max(0, eventEndsAt(now) - now);
+}
+
+// ---------------------------------------------------------------------------
+// Objectif hebdomadaire de l'événement
+// ---------------------------------------------------------------------------
+
+export interface EventQuestState {
+  /** Clé de semaine ISO « AAAA-Www » de l'objectif courant. */
+  weekKey: string;
+  /** Compteur de victoires au début de la semaine (snapshot). */
+  baseVictories: number;
+  /** Récompense de la semaine déjà réclamée. */
+  claimed: boolean;
+}
+
+export function createEventQuestState(now = Date.now()): EventQuestState {
+  return { weekKey: weekKeyOf(now), baseVictories: 0, claimed: false };
+}
+
+/** Bascule de semaine : nouveau snapshot du compteur de victoires. */
+export function rollEventQuest(
+  state: EventQuestState,
+  victories: number,
+  now = Date.now()
+): EventQuestState {
+  const key = weekKeyOf(now);
+  if (state.weekKey === key) return state;
+  return { weekKey: key, baseVictories: victories, claimed: false };
+}
+
+/** Victoires remportées depuis le début de la semaine de l'événement. */
+export function eventQuestProgress(
+  event: WorldEvent,
+  state: EventQuestState,
+  victories: number
+): number {
+  return Math.max(0, Math.min(event.objective.amount, victories - state.baseVictories));
+}
+
+/** Réclame la récompense de l'objectif. Pur : lève une erreur sinon. */
+export function claimEventQuest(
+  event: WorldEvent,
+  state: EventQuestState,
+  victories: number,
+  now = Date.now()
+): EventQuestState {
+  if (state.weekKey !== weekKeyOf(now)) throw new Error("Objectif de la semaine à replanifier.");
+  if (event.id !== eventFor(now).id) throw new Error("Événement hors rotation de la semaine.");
+  if (state.claimed) throw new Error("Récompense déjà réclamée cette semaine.");
+  if (eventQuestProgress(event, state, victories) < event.objective.amount) {
+    throw new Error("Objectif de l'événement incomplet.");
+  }
+  return { ...state, claimed: true };
+}
+
+/** Normalise un état d'objectif lu d'une sauvegarde (formats anciens). */
+export function normalizeEventQuest(raw: unknown, now = Date.now()): EventQuestState {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const int = (v: unknown): number =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  return {
+    weekKey: typeof r.weekKey === "string" ? r.weekKey : weekKeyOf(now),
+    baseVictories: int(r.baseVictories),
+    claimed: r.claimed === true,
+  };
 }

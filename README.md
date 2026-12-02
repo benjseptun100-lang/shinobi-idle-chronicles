@@ -49,7 +49,7 @@ npm run typecheck  # tsc --noEmit
 | `src/lib/guild-boss.ts` | Boss de guilde hebdomadaire : rotation par semaine ISO, dégâts = 100 + 25 × niveau par victoire de mission, récompense réclamable une fois quand PV = 0 |
 | `src/lib/prestige.ts` | Éveil du Kage (prestige) : au niveau 40 avec l'épreuve III remportée, retour au niveau 1 contre des Sceaux du Kage (+2 % de statistiques et +5 % dexpérience par sceau, cumulables) ; ninjas, équipement, missions et succès conservés |
 | `src/lib/streak.ts` | Série de connexion : jours consécutifs (clé de jour locale), remise à zéro après un trou, bonus réclamable une fois par jour sur un cycle de 7 jours (exp, ryō, fragments) |
-| `src/lib/events.ts` | Événement hebdomadaire mondial : rotation déterministe par semaine ISO (4 événements), bonus globaux d'exp, ryō, fragments et taux de SSR appliqués aux gains hors-ligne, missions et invocations |
+| `src/lib/events.ts` | Événement hebdomadaire mondial : rotation déterministe par semaine ISO (8 événements), bonus globaux d'exp, ryō, fragments et taux de SSR appliqués aux gains hors-ligne, missions et invocations, plus un objectif hebdomadaire de victoires à récompense unique |
 | `src/lib/codex.ts` | Codex de collection : 7 paliers évalués sur les ninjas possédés et leurs grades (4/8/12/16 ninjas, tous les SSR, 3 puis 5 ninjas 5★), réclamables une fois pour leurs récompenses |
 | `src/lib/checkout-core.ts` | Noyau du tunnel VIP : validation des requêtes, sessions, webhooks, actions (pur et testable) |
 | `src/lib/guilds.ts` | Guildes : adhésion, contributions, bonus de guilde (1 % par membre, plafonné à 10 %), classements |
@@ -107,7 +107,7 @@ npm run typecheck  # tsc --noEmit
 - 10 missions de combat rang D à S, du niveau 1 au niveau 34, ennemis mis à l'échelle du joueur, butin en exp, ryō et fragments (première victoire doublée).
 - Entraînement au dojo : séances payantes en ryō (200 ryō/séance) offrant +75 exp de ninja à chaque membre du groupe actif (boutons ×1/×5 dans le Hub).
 - Série de connexion : 🔥 bonus quotidien réclamable une fois par jour, sur un cycle de 7 jours (jusqu'à 1 000 exp, 1 500 ryō et 50 fragments le jour 7) ; la série repart à 1 après un jour manqué.
-- Événement hebdomadaire mondial (rotation par semaine ISO, 4 événements : Brasier, Fortune, Tempêtes, Festival du Village) : bonus globaux d'exp, de ryō, de fragments et de taux de SSR, appliqués aux gains hors-ligne, aux récompenses de missions et aux invocations.
+- Événement hebdomadaire mondial (rotation par semaine ISO, 8 événements : Brasier, Fortune, Tempêtes, Festival du Village, Givre, Aube, Ombre, Dragon) : bonus globaux d'exp, de ryō, de fragments et de taux de SSR, appliqués aux gains hors-ligne, aux récompenses de missions et aux invocations. Chaque événement propose un objectif hebdomadaire (victoires de missions depuis le début de la semaine) dont la récompense se réclame une fois par semaine.
 - Codex de collection (📖 dans le Hub) : 7 paliers réclamables (nombre de ninjas, tous les SSR, ninjas au grade 5★) offrant exp, ryō et fragments.
 - 11 équipements achetables à l'échoppe sur quatre emplacements, plus 3 récompenses de quêtes et le Miroir des Anciens (VIP).
 - 6 bâtiments (dont le Sanctuaire, niv. 14 : +15 % de fragments de mission par niveau), 6 rangs, 6 mini-jeux avec records, 3 guildes avec classement et quête hebdomadaire, 13 succès réclamables, 8 rivaux au classement mondial.

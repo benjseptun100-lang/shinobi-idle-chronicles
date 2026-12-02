@@ -89,7 +89,12 @@ import {
   streakRewardFor,
   type StreakReward,
 } from "../lib/streak.ts";
-import { eventFor, eventSsrBonus } from "../lib/events.ts";
+import {
+  claimEventQuest,
+  eventFor,
+  eventSsrBonus,
+  rollEventQuest,
+} from "../lib/events.ts";
 import {
   miniGameReward,
   updateBestScore,
@@ -134,6 +139,7 @@ export interface UseGameProgress {
     claimAchievementById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimCodexById: (id: string) => { exp: number; ryo: number; fragments: number } | null;
     claimGuildQuest: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
+    claimEventQuest: () => { exp: number; ryo: number; fragments: number } | null;
     claimGuildBoss: () => { exp: number; ryo: number; fragments: number; contribution: number } | null;
     unlockTalent: (ninjaId: string, talentId: string) => boolean;
     trainTeam: (sessions: number) => boolean;
@@ -494,6 +500,25 @@ export function useGameProgress(): UseGameProgress {
             const guild = s.guild ? addContribution(s.guild, quest.rewards.contribution) : s.guild;
             rewards = quest.rewards;
             return { ...s, player, guild, guildQuest };
+          } catch {
+            return s;
+          }
+        });
+        return rewards;
+      },
+      claimEventQuest: () => {
+        let rewards: { exp: number; ryo: number; fragments: number } | null = null;
+        setSave((s) => {
+          try {
+            const now = Date.now();
+            const eq = rollEventQuest(s.eventQuest, s.quests.counters.victoires, now);
+            const event = eventFor(now);
+            const eventQuest = claimEventQuest(event, eq, s.quests.counters.victoires, now);
+            const { state: leveled } = gainExp(s.player, event.objective.rewards.exp, prestigeExpBonusPct(s.prestige.seals));
+            const withRyo = addRyo(leveled, event.objective.rewards.ryo);
+            const player = addFragments(withRyo, event.objective.rewards.fragments);
+            rewards = event.objective.rewards;
+            return { ...s, player, eventQuest };
           } catch {
             return s;
           }

@@ -17,7 +17,12 @@ import {
   streakRewardFor,
   STREAK_REWARDS,
 } from "../lib/streak.ts";
-import { eventFor, msUntilEventEnd } from "../lib/events.ts";
+import {
+  eventFor,
+  eventQuestProgress,
+  msUntilEventEnd,
+  rollEventQuest,
+} from "../lib/events.ts";
 import { weekKeyOf } from "../lib/guild-quest.ts";
 import {
   BUILDINGS,
@@ -68,6 +73,15 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
   const streakDayInCycle = ((streak.count - 1) % cycleLen + cycleLen) % cycleLen + 1;
   const event = eventFor(now);
   const eventDaysLeft = Math.max(1, Math.ceil(msUntilEventEnd(now) / 86_400_000));
+  const eventQuest = rollEventQuest(save.eventQuest, save.quests.counters.victoires, now);
+  const eventObjDone = eventQuestProgress(event, eventQuest, save.quests.counters.victoires);
+  const eventObjClaimable = eventObjDone >= event.objective.amount && !eventQuest.claimed;
+  const handleClaimEventQuest = () => {
+    const rewards = actions.claimEventQuest();
+    if (rewards) {
+      showToast(`Objectif « ${event.name} » accompli : +${formatNumber(rewards.exp)} exp, +${formatNumber(rewards.ryo)} ryō, +${formatNumber(rewards.fragments)} fragments !`);
+    }
+  };
 
   const questsByBuilding = useMemo(() => {
     const map = new Map<BuildingId, NpcQuest[]>();
@@ -307,6 +321,38 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
             <p className="mt-1 text-[11px] text-slate-500">
               Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} (fin de la semaine ISO).
             </p>
+            <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-medium text-slate-300">Objectif hebdomadaire</span>
+                <span className="text-[11px] text-fuchsia-300/80">
+                  {formatNumber(Math.min(eventObjDone, event.objective.amount))}/{formatNumber(event.objective.amount)} victoires
+                </span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-pink-500 transition-all"
+                  style={{ width: `${Math.min(100, (eventObjDone / event.objective.amount) * 100)}%` }}
+                />
+              </div>
+              <p className="mt-2 text-[11px] text-slate-400">
+                Récompense : +{formatNumber(event.objective.rewards.exp)} exp, +{formatNumber(event.objective.rewards.ryo)} ryō, +{formatNumber(event.objective.rewards.fragments)} fragments.
+              </p>
+              {eventQuest.claimed ? (
+                <p className="mt-2 text-[11px] font-semibold text-emerald-400">Récompense de la semaine réclamée.</p>
+              ) : eventObjClaimable ? (
+                <button
+                  type="button"
+                  onClick={handleClaimEventQuest}
+                  className="mt-2 w-full rounded-lg bg-fuchsia-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-fuchsia-400"
+                >
+                  Réclamer la récompense
+                </button>
+              ) : (
+                <p className="mt-2 text-[11px] text-slate-500">
+                  Remportez des missions pour progresser. Le compteur repart à zéro à la prochaine semaine ISO.
+                </p>
+              )}
+            </div>
           </div>
           {/* Série de connexion */}
           <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-950/50 to-slate-900/60 p-4">

@@ -17,13 +17,13 @@ describe("événement hebdomadaire", () => {
 
   it("tourne de façon déterministe sur la semaine ISO", () => {
     const ids = new Set<string>();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       const t = w0 + i * 7 * 86_400_000;
       expect(eventFor(t).id).toBe(eventFor(t).id);
       ids.add(eventFor(t).id);
     }
     expect(ids.size).toBe(EVENT_POOL.length);
-    expect(EVENT_POOL.length).toBe(4);
+    expect(EVENT_POOL.length).toBe(8);
   });
 
   it("se termine lundi prochain à 00:00", () => {

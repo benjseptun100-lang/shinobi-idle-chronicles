@@ -1552,16 +1552,16 @@ test("série de connexion : incrément jour consécutif, reset après un trou, r
 test("événement hebdo : rotation ISO déterministe, bonus appliqués (idle, missions, SSR)", () => {
   const monday = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).getTime();
   const w0 = monday(2026, 0, 5); // un lundi
-  // déterministe, et 4 semaines consécutives couvrent les 4 événements
+  // déterministe, et 8 semaines consécutives couvrent les 8 événements
   const ids = new Set<string>();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const t = w0 + i * 7 * 86_400_000;
     const ev = eventFor(t);
     assert.equal(ev.id, eventFor(t).id);
     ids.add(ev.id);
   }
-  assert.equal(ids.size, 4);
-  assert.equal(EVENT_POOL.length, 4);
+  assert.equal(ids.size, 8);
+  assert.equal(EVENT_POOL.length, 8);
 
   // fin de semaine = lundi suivant 00:00 locale
   const end = eventEndsAt(w0 + 86_400_000);
