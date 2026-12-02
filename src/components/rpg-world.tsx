@@ -330,34 +330,46 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
         {/* Panneau du bâtiment sélectionné */}
         <section className="lg:col-span-2 space-y-4">
           {/* Événement hebdomadaire */}
-          <div className="rounded-2xl border border-fuchsia-500/30 bg-gradient-to-br from-fuchsia-950/50 to-slate-900/60 p-4">
+          <div
+            className="rounded-2xl border p-4"
+            style={{
+              borderColor: `${event.color}4d`,
+              backgroundImage: `linear-gradient(to bottom right, ${event.color}26, rgba(15, 23, 42, 0.6))`,
+            }}
+          >
             <div className="flex items-baseline justify-between">
               <h4 className="text-sm font-medium text-slate-200">
                 {event.icon} {event.name}
               </h4>
-              <span className="text-[11px] text-fuchsia-300/80">{weekKeyOf(now)}</span>
+              <span className="text-[11px]" style={{ color: `${event.color}cc` }}>{weekKeyOf(now)}</span>
             </div>
             <p className="mt-1 text-xs text-slate-400">{event.description}</p>
             <p className="mt-1 text-[11px] text-slate-500">
               Se termine dans {eventDaysLeft} jour{eventDaysLeft > 1 ? "s" : ""} ({eventFinDeMois ? "fin du mois" : "fin de la semaine ISO"}).
             </p>
             {convergenceAnnounce && convergenceDaysLeft !== null ? (
-              <p className="mt-1 text-[11px] text-fuchsia-300/70">
+              <p className="mt-1 text-[11px]" style={{ color: `${event.color}b3` }}>
                 {FIN_DE_MOIS_EVENT.icon} {FIN_DE_MOIS_EVENT.name} : dans {convergenceDaysLeft} jour{convergenceDaysLeft > 1 ? "s" : ""} (à partir du{" "}
                 {new Date(now + (convergenceInMs ?? 0)).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}).
               </p>
             ) : null}
-            <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
+            <div
+              className="mt-3 rounded-xl border bg-slate-900/60 p-3"
+              style={{ borderColor: `${event.color}33` }}
+            >
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-slate-300">Objectif hebdomadaire</span>
-                <span className="text-[11px] text-fuchsia-300/80">
+                <span className="text-[11px]" style={{ color: `${event.color}cc` }}>
                   {formatNumber(Math.min(eventObjDone, event.objective.amount))}/{formatNumber(event.objective.amount)} victoires
                 </span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-pink-500 transition-all"
-                  style={{ width: `${Math.min(100, (eventObjDone / event.objective.amount) * 100)}%` }}
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.min(100, (eventObjDone / event.objective.amount) * 100)}%`,
+                    backgroundImage: `linear-gradient(to right, ${event.color}, #ec4899)`,
+                  }}
                 />
               </div>
               <p className="mt-2 text-[11px] text-slate-400">
@@ -369,7 +381,8 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                 <button
                   type="button"
                   onClick={handleClaimEventQuest}
-                  className="mt-2 w-full rounded-lg bg-fuchsia-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-fuchsia-400"
+                  className="mt-2 w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-85"
+                  style={{ backgroundColor: event.color }}
                 >
                   Réclamer la récompense
                 </button>
@@ -379,7 +392,10 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                 </p>
               )}
             </div>
-            <div className="mt-3 rounded-xl border border-fuchsia-500/20 bg-slate-900/60 p-3">
+            <div
+              className="mt-3 rounded-xl border bg-slate-900/60 p-3"
+              style={{ borderColor: `${event.color}33` }}
+            >
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-slate-300">Calendrier lunaire</span>
                 <span className="text-[11px] text-slate-500">semaines ISO à venir</span>
@@ -397,9 +413,9 @@ export default function RpgWorld({ game }: { game: UseGameProgress }) {
                   </li>
                 ))}
               </ul>
-              <div className="mt-2 border-t border-fuchsia-500/10 pt-2">
+              <div className="mt-2 border-t pt-2" style={{ borderColor: `${event.color}1a` }}>
                 {calendarConvergences.map((cw) => (
-                  <p key={cw.start} className="text-[11px] text-fuchsia-300/70">
+                  <p key={cw.start} className="text-[11px]" style={{ color: `${event.color}b3` }}>
                     {FIN_DE_MOIS_EVENT.icon} Convergence : du {fmtDay(cw.start)} au {fmtDay(cw.end - 86_400_000)}
                   </p>
                 ))}

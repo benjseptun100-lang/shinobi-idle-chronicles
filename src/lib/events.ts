@@ -35,6 +35,8 @@ export interface WorldEvent {
   name: string;
   icon: string;
   description: string;
+  /** Couleur d'accent de l'événement (hexadécimal RVB). */
+  color: string;
   bonuses: EventBonuses;
   /** Objectif de la semaine de l'événement. */
   objective: EventObjective;
@@ -44,6 +46,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-brasier",
     icon: "🌋",
+    color: "#f97316",
     name: "Semaine du Brasier",
     description: "+20 % d'expérience et +25 % de fragments cette semaine.",
     bonuses: { expPct: 20, fragmentsPct: 25 },
@@ -52,6 +55,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-fortune",
     icon: "💰",
+    color: "#facc15",
     name: "Semaine de la Fortune",
     description: "+30 % de ryō (hors-ligne et missions) et +1 % de taux de SSR.",
     bonuses: { ryoPct: 30, ssrPct: 1 },
@@ -60,6 +64,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-tempete",
     icon: "⚡",
+    color: "#38bdf8",
     name: "Semaine des Tempêtes",
     description: "+25 % d'expérience et +15 % de ryō cette semaine.",
     bonuses: { expPct: 25, ryoPct: 15 },
@@ -68,6 +73,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-festival",
     icon: "🎌",
+    color: "#f472b6",
     name: "Festival du Village",
     description: "+50 % de fragments et +2 % de taux de SSR sur toutes les invocations.",
     bonuses: { fragmentsPct: 50, ssrPct: 2 },
@@ -76,6 +82,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-givre",
     icon: "❄️",
+    color: "#7dd3fc",
     name: "Semaine du Givre",
     description: "+15 % d'expérience, +15 % de ryō et +15 % de fragments : l'équilibre glacial.",
     bonuses: { expPct: 15, ryoPct: 15, fragmentsPct: 15 },
@@ -84,6 +91,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-aube",
     icon: "🌅",
+    color: "#fbbf24",
     name: "Semaine de l'Aube",
     description: "+35 % d'expérience sur les gains hors-ligne et les missions.",
     bonuses: { expPct: 35 },
@@ -92,6 +100,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-ombre",
     icon: "🌙",
+    color: "#a78bfa",
     name: "Semaine de l'Ombre",
     description: "+40 % de fragments sur toutes les missions.",
     bonuses: { fragmentsPct: 40 },
@@ -100,6 +109,7 @@ export const EVENT_POOL: WorldEvent[] = [
   {
     id: "evt-dragon",
     icon: "🐉",
+    color: "#f87171",
     name: "Semaine du Dragon",
     description: "+10 % d'expérience, +10 % de ryō, +10 % de fragments et +1 % de taux de SSR.",
     bonuses: { expPct: 10, ryoPct: 10, fragmentsPct: 10, ssrPct: 1 },
@@ -158,9 +168,13 @@ export const SPECIAL_EVENT_LAST_DAYS = 3;
  * Événement spécial de fin de mois : bonus amplifiés appliqués par-dessus
  * l'événement hebdomadaire pendant les trois derniers jours de chaque mois.
  */
-export const FIN_DE_MOIS_EVENT: Pick<WorldEvent, "id" | "icon" | "name" | "description" | "bonuses"> = {
+export const FIN_DE_MOIS_EVENT: Pick<
+  WorldEvent,
+  "id" | "icon" | "name" | "description" | "color" | "bonuses"
+> = {
   id: "evt-convergence",
   icon: "🌑",
+  color: "#c084fc",
   name: "Convergence du Dernier Jour",
   description:
     "Les trois derniers jours du mois : +30 % d'expérience, de ryō et de fragments, +2 % de taux de SSR.",
@@ -191,6 +205,7 @@ export function activeEventFor(now = Date.now()): WorldEvent {
   return {
     ...weekly,
     icon: FIN_DE_MOIS_EVENT.icon,
+    color: FIN_DE_MOIS_EVENT.color,
     name: `${weekly.name} · ${FIN_DE_MOIS_EVENT.name}`,
     description: `${weekly.description} ${FIN_DE_MOIS_EVENT.description}`,
     bonuses: {

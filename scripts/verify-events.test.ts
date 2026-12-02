@@ -12,6 +12,7 @@ import {
   claimEventQuest,
   createEventQuestState,
   eventFor,
+  FIN_DE_MOIS_EVENT,
   eventObjectiveRewards,
   eventQuestProgress,
   eventRewardBonusPct,
@@ -332,6 +333,21 @@ test("calendrier lunaire : fenêtres de Convergence à venir", () => {
   const active = upcomingConvergenceWindows(jan29, 2);
   assert.equal(active[0].start, new Date(2026, 0, 29).getTime());
   assert.ok(active[0].start <= jan29 && jan29 < active[0].end);
+});
+
+test("couleurs d'accent : un hexadécimal valide par événement, Convergence dominante", () => {
+  const HEX = /^#[0-9a-f]{6}$/i;
+  for (const e of EVENT_POOL) {
+    assert.ok(HEX.test(e.color), `${e.id} : couleur invalide (${e.color})`);
+  }
+  assert.ok(HEX.test(FIN_DE_MOIS_EVENT.color));
+  // hors fenêtre : la couleur de l'événement hebdomadaire est conservée
+  const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
+  assert.equal(activeEventFor(jan28).color, eventFor(jan28).color);
+  // pendant la Convergence : la fusion prend la couleur de la Convergence
+  const jan29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+  assert.equal(activeEventFor(jan29).color, FIN_DE_MOIS_EVENT.color);
+  assert.notEqual(activeEventFor(jan29).color, eventFor(jan29).color);
 });
 
 test("historique des événements : persistance et normalisation", () => {

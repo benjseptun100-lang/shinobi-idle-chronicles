@@ -3,6 +3,7 @@ import {
   activeEventFor,
   EVENT_POOL,
   eventEndsAt,
+  FIN_DE_MOIS_EVENT,
   eventExpMultiplier,
   eventFor,
   eventObjectiveRewards,
@@ -98,6 +99,20 @@ describe("annonce en amont de la Convergence", () => {
     const jan28 = new Date(2026, 0, 28, 12, 0, 0).getTime();
     expect(msUntilSpecialEventStart(jan29)).toBeNull();
     expect(msUntilSpecialEventStart(jan28)).toBe(43_200_000);
+  });
+});
+
+describe("couleurs d'accent", () => {
+  it("donne une couleur hexadécimale valide à chaque événement", () => {
+    const HEX = /^#[0-9a-f]{6}$/i;
+    for (const e2 of EVENT_POOL) {
+      expect(HEX.test(e2.color)).toBe(true);
+    }
+  });
+
+  it("teinte la fusion de la couleur de la Convergence", () => {
+    const jan29 = new Date(2026, 0, 29, 12, 0, 0).getTime();
+    expect(activeEventFor(jan29).color).toBe(FIN_DE_MOIS_EVENT.color);
   });
 });
 

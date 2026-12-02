@@ -6,6 +6,7 @@ import CombatArena from "./components/combat-arena.tsx";
 import LeaderboardPanel from "./components/leaderboard-panel.tsx";
 import { useGameProgress } from "./hooks/use-game-progress.ts";
 import CareerStats from "./components/career-stats.tsx";
+import EventsPanel from "./components/events-panel.tsx";
 import { ART } from "./assets/art.ts";
 import {
   createVipCheckout,
@@ -17,7 +18,7 @@ import {
 function GamePage() {
   const game = useGameProgress();
   const [tab, setTab] = useState<
-    "village" | "missions" | "hub" | "echoppe" | "classement" | "vip" | "sauvegarde"
+    "village" | "evenements" | "missions" | "hub" | "echoppe" | "classement" | "vip" | "sauvegarde"
   >("village");
   const [vipBusy, setVipBusy] = useState(false);
   const [vipError, setVipError] = useState<string | null>(null);
@@ -98,6 +99,7 @@ function GamePage() {
         {(
           [
             ["village", "Village"],
+            ["evenements", "Événements"],
             ["missions", "Missions"],
             ["hub", "Hub Ninja"],
             ["echoppe", "Échoppe"],
@@ -125,6 +127,7 @@ function GamePage() {
       </nav>
 
       {tab === "village" && <RpgWorld game={game} />}
+      {tab === "evenements" && <EventsPanel game={game} />}
       {tab === "missions" && <CombatArena game={game} />}
       {tab === "hub" && <NinjaHub game={game} />}
       {tab === "echoppe" && <Market game={game} />}
