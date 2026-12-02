@@ -28,6 +28,7 @@ import {
   serialize,
   type FullSave,
 } from "../lib/game-save.ts";
+import { decodeSave, encodeSave } from "../lib/save-transfer.ts";
 import {
   claimDaily,
   dailyQuestsFor,
@@ -161,6 +162,10 @@ export interface UseGameProgress {
     joinGuildById: (guildId: string) => boolean;
     leaveCurrentGuild: () => void;
     reset: () => void;
+    /** Code de transfert de la sauvegarde courante (copier-coller). */
+    exportSave: () => string;
+    /** Remplace la sauvegarde courante par celle du code ; rejet explicite. */
+    importSave: (code: string) => { ok: boolean; error?: string };
   };
   /** Dernière invocation simple, pour l'animation d'apparition. */
   lastPull: GachaResult | null;
@@ -846,6 +851,16 @@ export function useGameProgress(): UseGameProgress {
         const fresh = deserialize(null);
         persist(fresh);
         setSave(fresh);
+      },
+      exportSave: () => encodeSave(saveRef.current),
+      importSave: (code) => {
+        const decoded = decodeSave(code);
+        if (!decoded.ok) {
+          return { ok: false, error: decoded.error };
+        }
+        persist(decoded.save);
+        setSave(decoded.save);
+        return { ok: true };
       },
     }),
     [effects.questRewardMultiplier]

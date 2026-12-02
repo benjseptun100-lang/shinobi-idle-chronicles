@@ -16,10 +16,14 @@ import {
 function GamePage() {
   const game = useGameProgress();
   const [tab, setTab] = useState<
-    "village" | "missions" | "hub" | "echoppe" | "classement" | "vip"
+    "village" | "missions" | "hub" | "echoppe" | "classement" | "vip" | "sauvegarde"
   >("village");
   const [vipBusy, setVipBusy] = useState(false);
   const [vipError, setVipError] = useState<string | null>(null);
+  const [exportCode, setExportCode] = useState<string | null>(null);
+  const [importCode, setImportCode] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDone, setImportDone] = useState(false);
   const vip = isVipActive(game.save.vip);
 
   // Retour du tunnel de paiement : activation côté client après confirmation
@@ -84,6 +88,7 @@ function GamePage() {
             ["echoppe", "Échoppe"],
             ["classement", "Classement"],
             ["vip", "VIP"],
+            ["sauvegarde", "Sauvegarde"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -154,6 +159,121 @@ function GamePage() {
               Abonnement actif. En mode démo, l'annulation est immédiate ; en production, elle suit la confirmation du prestataire (webhook `/api/webhook`).
             </p>
           )}
+        </section>
+      )}
+      {tab === "sauvegarde" && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+          <h2 className="text-xl font-semibold">Sauvegarde et transfert</h2>
+          <p className="mt-2 text-sm text-slate-400">
+            Votre progression vit dans ce navigateur. Générez un code de
+            transfert pour la conserver ou la déplacer sur un autre appareil.
+          </p>
+
+          <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-400">
+            Exporter
+          </h3>
+          {exportCode === null ? (
+            <button
+              onClick={() => setExportCode(game.actions.exportSave())}
+              className="mt-3 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400"
+            >
+              Générer mon code de transfert
+            </button>
+          ) : (
+            <div className="mt-3">
+              <textarea
+                readOnly
+                value={exportCode}
+                rows={4}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-300"
+              />
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(exportCode)
+                      .then(() => window.alert("Code copié dans le presse-papiers."))
+                      .catch(() => window.alert("Copie impossible : sélectionnez le code manuellement."));
+                  }}
+                  className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-600"
+                >
+                  Copier le code
+                </button>
+                <button
+                  onClick={() => setExportCode(null)}
+                  className="rounded-lg px-4 py-2 text-sm text-slate-400 hover:text-slate-200"
+                >
+                  Masquer
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Conservez ce code précieusement : il restaure toute votre progression.
+              </p>
+            </div>
+          )}
+
+          <h3 className="mt-8 text-sm font-semibold uppercase tracking-wide text-slate-400">
+            Importer
+          </h3>
+          <textarea
+            value={importCode}
+            onChange={(e) => {
+              setImportCode(e.target.value);
+              setImportError(null);
+              setImportDone(false);
+            }}
+            rows={4}
+            placeholder="Collez ici un code de transfert SIC1.…"
+            className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-300 placeholder:text-slate-600"
+          />
+          <button
+            onClick={() => {
+              const result = game.actions.importSave(importCode);
+              if (result.ok) {
+                setImportDone(true);
+                setImportError(null);
+                setImportCode("");
+              } else {
+                setImportDone(false);
+                setImportError(result.error ?? "Code refusé.");
+              }
+            }}
+            disabled={importCode.trim().length === 0}
+            className={
+              "mt-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-emerald-500" +
+              (importCode.trim().length === 0 ? " opacity-50" : "")
+            }
+          >
+            Restaurer cette sauvegarde
+          </button>
+          {importDone && (
+            <p className="mt-3 text-sm text-emerald-400 animate-fade-in">
+              Sauvegarde restaurée. Bienvenue, {game.save.player.pseudo}.
+            </p>
+          )}
+          {importError && (
+            <p className="mt-3 text-sm text-rose-400 animate-fade-in">{importError}</p>
+          )}
+
+          <h3 className="mt-8 text-sm font-semibold uppercase tracking-wide text-rose-400">
+            Zone de danger
+          </h3>
+          <p className="mt-2 text-xs text-slate-500">
+            Efface la progression de ce navigateur. Générez un code de transfert
+            avant de recommencer.
+          </p>
+          <button
+            onClick={() => {
+              if (window.confirm("Effacer votre progression et repartir de zéro ?")) {
+                game.actions.reset();
+                setExportCode(null);
+              }
+            }}
+            className="mt-3 rounded-lg bg-rose-600/80 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-rose-500"
+          >
+            Recommencer une nouvelle partie
+          </button>
         </section>
       )}
     </div>

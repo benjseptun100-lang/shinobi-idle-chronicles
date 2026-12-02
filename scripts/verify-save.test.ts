@@ -24,6 +24,7 @@ const MODULES = [
   "../src/lib/dailies.ts",
   "../src/lib/events.ts",
   "../src/lib/game-save.ts",
+  "../src/lib/save-transfer.ts",
   "../src/lib/guilds.ts",
   "../src/lib/guilds-server.ts",
   "../src/lib/guild-boss.ts",
