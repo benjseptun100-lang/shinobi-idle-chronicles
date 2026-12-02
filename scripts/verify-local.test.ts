@@ -651,8 +651,8 @@ test("affinités élémentaires : feu > vent > terre > foudre > eau > feu", () =
   assert.equal(affinityMultiplier("feu", null), 1);
 });
 
-test("missions : 10 missions rang D à S, déverrouillage et gains croissants", () => {
-  assert.equal(MISSIONS.length, 10);
+test("missions : 10 missions d'histoire rang D à S puis 3 épreuves du Kage, déverrouillage et gains croissants", () => {
+  assert.equal(MISSIONS.length, 13);
   const levels = MISSIONS.map((m) => m.unlockLevel);
   for (let i = 1; i < levels.length; i++) {
     assert.ok(levels[i] > levels[i - 1], "niveaux de mission non croissants");
@@ -1460,16 +1460,25 @@ test("missions S : boss Kage des Ombres et gardien du sceau bien calibrés", () 
   const m10 = findMission("m10-kage");
   const m9 = findMission("m9-sceau");
   assert.equal(m10.rank, "S");
-  // Le boss final est la mission la plus coriace du jeu (références au
-  // niveau de déblocage, voir missionScale dans src/lib/combat.ts).
+  // Le boss final d'histoire est la mission la plus coriace du récit
+  // (références au niveau de déblocage, voir missionScale dans src/lib/combat.ts) ;
+  // les épreuves du Kage, contents de fin de partie, le dépassent ensuite.
+  const story = MISSIONS.filter((m) => !m.id.startsWith("t"));
   assert.equal(
-    MISSIONS.every((m) => m.enemy.hp <= m10.enemy.hp),
+    story.every((m) => m.enemy.hp <= m10.enemy.hp),
     true
   );
   assert.equal(
-    MISSIONS.every((m) => m.enemy.atk <= m10.enemy.atk),
+    story.every((m) => m.enemy.atk <= m10.enemy.atk),
     true
   );
+  const trials = MISSIONS.filter((m) => m.id.startsWith("t"));
+  assert.equal(trials.length, 3);
+  for (const t of trials) {
+    assert.ok(t.enemy.hp >= m10.enemy.hp, "épreuve au moins aussi résistante que le boss final");
+    assert.ok(t.enemy.atk > m10.enemy.atk, "épreuve plus mordante que le boss final");
+    assert.ok(t.rewards.fragments > m10.rewards.fragments, "épreuve mieux récompensée");
+  }
   assert.ok(m10.rewards.exp > findMission("m8-demon").rewards.exp);
   assert.ok(m9.rewards.exp > findMission("m8-demon").rewards.exp - 1);
   assert.ok(m9.unlockLevel > findMission("m8-demon").unlockLevel);

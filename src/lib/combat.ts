@@ -186,6 +186,36 @@ export const MISSIONS: Mission[] = [
     enemy: { name: "Kage des Ombres", element: "vent", glyph: "影", atk: 104, hp: 9500 },
     rewards: { exp: 3000, ryo: 3600, fragments: 60 },
   },
+  {
+    id: "t1-epreuve-brasier",
+    name: "Épreuve du Kage I : le Brasier",
+    description:
+      "Au sommet du Mont Kuroi, l'écho de Sōma rallume ses flammes. Première des trois épreuves du Kage.",
+    rank: "S",
+    unlockLevel: 36,
+    enemy: { name: "Écho de Sōma", element: "feu", glyph: "焔", atk: 112, hp: 9500 },
+    rewards: { exp: 3600, ryo: 4200, fragments: 80 },
+  },
+  {
+    id: "t2-epreuve-reflet",
+    name: "Épreuve du Kage II : le Reflet",
+    description:
+      "Le lac sacré renvoie votre propre image corrompue par l'ombre du Gardien. Deuxième épreuve du Kage.",
+    rank: "S",
+    unlockLevel: 38,
+    enemy: { name: "Ombre du Gardien", element: "eau", glyph: "映", atk: 134, hp: 12700 },
+    rewards: { exp: 4300, ryo: 5000, fragments: 95 },
+  },
+  {
+    id: "t3-epreuve-kage",
+    name: "Épreuve du Kage III : le Sommet",
+    description:
+      "Le spectre du Kage des Ombres vous attend au sommet du village. La dernière épreuve couronne les légendes.",
+    rank: "S",
+    unlockLevel: 40,
+    enemy: { name: "Spectre du Kage", element: "vent", glyph: "覇", atk: 152, hp: 14600 },
+    rewards: { exp: 5200, ryo: 6000, fragments: 115 },
+  },
 ];
 
 export function findMission(id: string): Mission {

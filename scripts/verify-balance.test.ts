@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultState, gainExp, addRyo, NINJAS, findNinja } from "../src/lib/game.ts";
 import { computeStats, emptyEquipped } from "../src/lib/rpg.ts";
-import { MISSIONS, createCombat, resolveTurn, missionScale } from "../src/lib/combat.ts";
+import { MISSIONS, createCombat, resolveTurn, missionScale, affinityMultiplier } from "../src/lib/combat.ts";
 import { teamSynergy } from "../src/lib/ninja-progression.ts";
 
 /** Générateur déterministe mulberry32 (même politique que le banc). */
@@ -65,16 +65,27 @@ const ENDGAME_GEAR = {
 
 type Player = ReturnType<typeof benchPlayer>;
 
-/** Mène un combat avec la politique du banc ; renvoie issue, tours, PV perdus. */
+/** Mène un combat avec la politique du banc ; renvoie issue, tours, PV perdus.
+ * Par défaut le meneur est le premier ninja (jeu non averti) ; avec
+ * `bestLead`, il est choisi pour la meilleure affinité élémentaire contre
+ * l'ennemi, comme un joueur expert qui adapte son équipe. */
 function fight(
   player: Player,
   missionIndex: number,
   gear: { equipped: ReturnType<typeof emptyEquipped>; levels: Record<string, number> },
-  seed = 42
+  seed = 42,
+  bestLead = false
 ) {
   const mission = MISSIONS[missionIndex];
   const stats = computeStats(player, gear.equipped, gear.levels);
-  const lead = findNinja(player.team[0]);
+  const candidates = player.team.map((id) => findNinja(id)).filter(Boolean);
+  const lead = bestLead
+    ? [...candidates].sort(
+        (a, b) =>
+          affinityMultiplier(b.element, mission.enemy.element) -
+          affinityMultiplier(a.element, mission.enemy.element)
+      )[0]
+    : candidates[0];
   const synergy = teamSynergy(player.team, NINJAS);
   let combat = createCombat({
     mission,
@@ -218,4 +229,48 @@ test("une vieille mission ne devient jamais une formalité absolue", () => {
   const r = fight(benchPlayer(34), m3, BARE, 42);
   assert.equal(r.result, "victory");
   assert.ok(r.turns >= 3, `la mission garde une résistance (${r.turns} tours)`);
+});
+
+// ---------------------------------------------------------------------------
+// Épreuves du Kage : le sommet du jeu, au-delà du boss final
+// ---------------------------------------------------------------------------
+
+test("l'épreuve I reste au-delà d'un joueur sans équipement et récompense la préparation", () => {
+  const t1 = findMissionIndex("t1-epreuve-brasier");
+  const bare = fight(benchPlayer(36), t1, BARE, 42, true);
+  assert.equal(bare.result, "defeat", "l'épreuve exige un équipement");
+  const geared = fight(benchPlayer(36), t1, ENDGAME_GEAR, 42, true);
+  assert.equal(geared.result, "victory");
+  assert.ok(geared.turns >= 8, `combat d'endurance (${geared.turns} tours)`);
+  assert.ok(geared.hpLostPct >= 35, `victoire chèrement acquise (${geared.hpLostPct} % PV perdus)`);
+});
+
+test("l'épreuve III, le sommet, ne tombe qu'au prix d'un combat exténuant", () => {
+  const t3 = findMissionIndex("t3-epreuve-kage");
+  const bare = fight(benchPlayer(40), t3, BARE, 42, true);
+  assert.equal(bare.result, "defeat", "impossible sans préparation complète");
+  const geared = fight(benchPlayer(40), t3, ENDGAME_GEAR, 42, true);
+  assert.equal(geared.result, "victory");
+  assert.ok(geared.turns >= 10, `combat d'endurance (${geared.turns} tours)`);
+  assert.ok(geared.hpLostPct >= 50, `le sommet marque le joueur (${geared.hpLostPct} % PV perdus)`);
+});
+
+test("les épreuves progressent en difficulté et en récompenses", () => {
+  const ids = ["t1-epreuve-brasier", "t2-epreuve-reflet", "t3-epreuve-kage"];
+  const trials = ids.map(findMissionIndex).map((i) => MISSIONS[i]);
+  for (let i = 1; i < trials.length; i++) {
+    assert.ok(
+      trials[i].enemy.hp > trials[i - 1].enemy.hp,
+      "résistance croissante entre épreuves"
+    );
+    assert.ok(
+      trials[i].rewards.fragments > trials[i - 1].rewards.fragments,
+      "fragments croissants entre épreuves"
+    );
+  }
+  const m10 = MISSIONS[findMissionIndex("m10-kage")];
+  assert.ok(
+    trials[0].rewards.fragments > m10.rewards.fragments,
+    "la première épreuve surpasse le boss final en fragments"
+  );
 });

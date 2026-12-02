@@ -9,7 +9,7 @@
 
 import { createDefaultState, gainExp, addRyo, setTeam, NINJAS, findNinja } from "../src/lib/game.ts";
 import { computeStats, emptyEquipped, rankForLevel } from "../src/lib/rpg.ts";
-import { MISSIONS, createCombat, resolveTurn } from "../src/lib/combat.ts";
+import { MISSIONS, createCombat, resolveTurn, affinityMultiplier } from "../src/lib/combat.ts";
 import { teamSynergy } from "../src/lib/ninja-progression.ts";
 
 /** Générateur déterministe mulberry32. */
@@ -55,12 +55,20 @@ function gearOf(profile) {
   };
 }
 
-/** Mène un combat avec la politique du playthrough ; renvoie le rapport. */
+/** Mène un combat avec la politique du playthrough ; renvoie le rapport.
+ * Le meneur est choisi parmi les trois ninjas pour la meilleure affinité
+ * élémentaire contre l'ennemi (comme le ferait un vrai joueur). */
 function fight(profile, mission, seed = 42) {
   const rng = mulberry32(seed);
   const player = profile.player;
   const gear = gearOf(profile);
-  const leadNinja = findNinja(player.team[0]);
+  const candidates = player.team.map((id) => findNinja(id)).filter(Boolean);
+  const leadNinja =
+    candidates.sort(
+      (a, b) =>
+        affinityMultiplier(b.element, mission.enemy.element) -
+        affinityMultiplier(a.element, mission.enemy.element)
+    )[0] ?? null;
   const stats = computeStats(player, gear.equipped, gear.levels);
   const synergy = teamSynergy(player.team, NINJAS);
   let combat = createCombat({
@@ -89,7 +97,7 @@ function fight(profile, mission, seed = 42) {
   return { result: combat.status, turns, hpLostPct };
 }
 
-const LEVELS = [1, 5, 10, 15, 20, 25, 30, 34];
+const LEVELS = [1, 5, 10, 15, 20, 25, 30, 34, 36, 38, 40];
 console.log("Joueur : 3 ninjas, grades 1-5 selon niveau.");
 console.log("Politique : jutsu si chakra, soin sous 35 % de PV, sinon attaque.");
 console.log("Deux profils : nu (sans équipement) et équipé fin de partie (items niveau 5).");

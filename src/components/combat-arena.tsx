@@ -267,16 +267,25 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
         {/* Résultat */}
         {combat.status === "victory" && rewards && (
           <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 animate-pop">
-            <p className="font-semibold text-emerald-300">Mission accomplie !</p>
-            <p className="mt-1 text-sm text-slate-300">
-              +{formatNumber(rewards.exp)} exp · +{formatNumber(rewards.ryo)} ryō ·{" "}
-              +{rewards.fragments} fragments
-              {rewards.firstClear && (
-                <span className="ml-2 rounded bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                  PREMIÈRE VICTOIRE : récompenses doublées
-                </span>
-              )}
-            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <img
+                src={ART.victory}
+                alt="Le ninja victorieux sur la colline à l'aube, poing levé vers le ciel doré"
+                className="h-28 w-full rounded-xl border border-emerald-500/40 object-cover sm:h-28 sm:w-44"
+              />
+              <div>
+                <p className="font-semibold text-emerald-300">Mission accomplie !</p>
+                <p className="mt-1 text-sm text-slate-300">
+                  +{formatNumber(rewards.exp)} exp · +{formatNumber(rewards.ryo)} ryō ·{" "}
+                  +{rewards.fragments} fragments
+                  {rewards.firstClear && (
+                    <span className="ml-2 rounded bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">
+                      PREMIÈRE VICTOIRE : récompenses doublées
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => startMission(mission)}
@@ -298,11 +307,20 @@ export default function CombatArena({ game }: { game: UseGameProgress }) {
         )}
         {combat.status === "defeat" && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 animate-pop">
-            <p className="font-semibold text-rose-300">Mission échouée…</p>
-            <p className="mt-1 text-sm text-slate-300">
-              Aucune récompense. Montez en niveau, améliorez votre équipe ou changez
-              d'élément pour prendre l'avantage.
-            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <img
+                src={ART.defeat}
+                alt="Le ninja épuisé à genoux sous la pluie, au crépuscule sur le champ de bataille"
+                className="h-28 w-full rounded-xl border border-rose-500/40 object-cover sm:h-28 sm:w-44"
+              />
+              <div>
+                <p className="font-semibold text-rose-300">Mission échouée…</p>
+                <p className="mt-1 text-sm text-slate-300">
+                  Aucune récompense. Montez en niveau, améliorez votre équipe ou changez
+                  d'élément pour prendre l'avantage.
+                </p>
+              </div>
+            </div>
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => startMission(mission)}

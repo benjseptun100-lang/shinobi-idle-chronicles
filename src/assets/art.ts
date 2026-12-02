@@ -8,6 +8,8 @@ export const ART = {
   banner: "/art/banner.webp",
   village: "/art/village.webp",
   hero: "/art/hero.webp",
+  victory: "/art/screen-victory.webp",
+  defeat: "/art/screen-defeat.webp",
   enemies: {
     "m1-patrouille": "/art/enemy-m1.webp",
     "m2-recoltes": "/art/enemy-m2.webp",
